@@ -183,7 +183,7 @@ ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the orig
 SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
 GROUP("The game's last update", "runtime")
-ROW("Experimental: `1`: multiplayer maps are played with the weapon balance of the game's last update, 1.5, and with the four teleporter ends that it moved. The maps' files stay as they are. In a system link game every machine needs the same value. `0`: as on the disc")
+ROW("Experimental: `1`: the game is played with changes of its last update, 1.5: in multiplayer maps the balance of the weapons and four moved teleporter ends, no taking of items through walls, fewer messages on a shared screen, and small fixes to the sword, vehicles and items. The maps' files stay as they are. In a system link game every machine needs the same value. `0`: as on the disc")
 SETTING("HALO2_PORT_TITLE_UPDATE", "0|1", "0")
 
 GROUP("The log", "runtime")

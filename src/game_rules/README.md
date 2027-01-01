@@ -107,7 +107,7 @@ session leader or returns to the menu if there is no next level.
 | --- | --- |
 | [game_engine_shared_rules.cpp](game_engine_shared_rules.cpp) [.h](../../include/game_rules/game_engine_shared_rules.h) | Shares teams, rounds, scores, respawns, map items and status messages among all game types |
 | [multiplayer_match_transitions.cpp](multiplayer_match_transitions.cpp) [.h](../../include/game_rules/multiplayer_match_transitions.h) | Runs each tick of a match, moves from round to round and records the standings |
-| [title_update.cpp](title_update.cpp) [.h](../../include/game_rules/title_update.h) | On the PC, gives multiplayer maps the weapon balance and teleporter places of update 1.5, if the player asks for it |
+| [title_update.cpp](title_update.cpp) [.h](../../include/game_rules/title_update.h) | On the PC, gives multiplayer maps the weapon balance and teleporter places of update 1.5 and answers questions for its changes to the rules, if the player asks for the update |
 | [game_engine_defaults.cpp](game_engine_defaults.cpp) [.h](../../include/game_rules/game_engine_defaults.h) | Supplies default rules, scores Slayer kills and tracks Oddball carriers and markers |
 | [game_engine_round_clock.cpp](game_engine_round_clock.cpp) [.h](../../include/game_rules/game_engine_round_clock.h) | Works out the time left in a round and writes a time as text |
 | [game_engine_state_queries.cpp](game_engine_state_queries.cpp) [.h](../../include/game_rules/game_engine_state_queries.h) | Checks whether a round is active, uses teams or has an outright leader |

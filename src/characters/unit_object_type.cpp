@@ -352,17 +352,6 @@ enum
 #define k_forced_fire_period_seconds 0.25f
 #define k_secondary_melee_delay_seconds 0.5f
 
-// Forgets the aim assistance's target.
-inline void unit_aim_target_clear(s_unit_aim_target *aim_target)
-{
-	aim_target->primary_aim_strength = 0.0f;
-	aim_target->secondary_aim_strength = 0.0f;
-	aim_target->target_object_index = NONE;
-	aim_target->target_marker_index = NONE;
-	aim_target->aimed_player_index = NONE;
-	aim_target->aim_flags = 0;
-}
-
 // The passes in which vehicle_update_driver_and_gunner looks through the riders.
 enum
 {

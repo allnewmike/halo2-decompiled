@@ -1,19 +1,31 @@
 /* Test title_update.cpp on a made-up map: each value of the update, a map with nothing but missing tags, short lists,
-   other kinds of maps and the setting turned off. Run port/compat/title_update_test.py. */
+   other kinds of maps and the setting turned off.
+   Then the rule against taking items through a wall, on a made-up level of one wall, and the texts that a shared
+   screen leaves out. Run port/compat/title_update_test.py. */
 
 #include "base_definitions.h"
+#include "bipeds.h"
+#include "collision_flags.h"
+#include "collision_queries.h"
+#include "collision_result.h"
 #include "damage.h"
+#include "game_engine_events.h"
 #include "globals.h"
+#include "items.h"
 #include "level_definitions.h"
 #include "map_types.h"
 #include "multiplayer_globals.h"
 #include "multiplayer_starting_weapons.h"
+#include "object_kinds.h"
+#include "object_queries.h"
 #include "object_tag_definitions.h"
+#include "player_lifecycle.h"
 #include "projectile_datum.h"
 #include "teleporters.h"
 #include "title_update.h"
 #include "unit_request_ticks.h"
 #include "weapon_definition.h"
+#include <math.h>
 #include <string.h>
 
 extern "C" int printf(char const *format, ...);
@@ -353,12 +365,211 @@ static void test_teleporters()
 	check("a map without level data", !apply());
 }
 
+/* One wall of no thickness at x = 0. It reaches from side_start to side_end along y and up to top. */
+static struct
+{
+	real side_start;
+	real side_end;
+	real top;
+} g_wall;
+static point3f g_feet, g_item_point;
+static real g_height;
+static long g_unit_kind, g_item_kind, g_lines;
+static s_current_game g_game;
+
+enum { k_test_unit = 1, k_test_item = 2 };
+
+static vector3f g_up = { 0.0f, 0.0f, 1.0f }, g_left = { 0.0f, 1.0f, 0.0f };
+vector3f *g_real_math_up3d = &g_up;
+vector3f *g_real_math_left3d = &g_left;
+s_current_game *g_current_game = &g_game;
+
+s_object *__fastcall object_try_get(long object_index, dword type_mask)
+{
+	long kind = object_index == k_test_unit ? g_unit_kind : g_item_kind;
+	return (1 << kind) & type_mask ? (s_object *)&g_game : NULL;
+}
+
+void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius)
+{
+	*center = g_feet;
+	*height = g_height;
+	*radius = 0.2f;
+}
+
+void __fastcall item_get_point_above_ground(long item_index, point3f *position)
+{
+	*position = g_item_point;
+}
+
+bool __fastcall collision_trace_between_points(long flags, point3f const *from, point3f const *to, long ignore_object_index,
+	long other_ignored_object_index, s_collision_test_result *result)
+{
+	check("lines touch the level alone", flags & k_collision_level_flag && !(flags & k_collision_instances_and_objects_mask));
+	g_lines++;
+	if ((from->x < 0.0f) == (to->x < 0.0f))
+		return false;
+	real t = from->x / (from->x - to->x);
+	real y = from->y + t * (to->y - from->y);
+	real z = from->z + t * (to->z - from->z);
+	result->point.x = 0.0f;
+	result->point.y = y;
+	result->point.z = z;
+	return y >= g_wall.side_start && y <= g_wall.side_end && z <= g_wall.top;
+}
+
+/* The game's own one leaves a vector shorter than this as it is and returns zero. */
+#define k_shortest_vector 0.0001f
+
+real __fastcall vector3f_normalize_get_length(vector3f *vector)
+{
+	real length = sqrtf(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
+	if (length < k_shortest_vector)
+		return 0.0f;
+	vector->i /= length;
+	vector->j /= length;
+	vector->k /= length;
+	return length;
+}
+
+/* Puts a wide and high wall between a biped and an item, in a multiplayer game. */
+static void build_wall()
+{
+	g_setting = 1;
+	g_game.game_mode = _game_mode_multiplayer;
+	g_unit_kind = _object_kind_biped;
+	g_item_kind = _object_kind_weapon;
+	g_wall.side_start = -10.0f;
+	g_wall.side_end = 10.0f;
+	g_wall.top = 10.0f;
+	g_feet.x = -0.3f;
+	g_feet.y = g_feet.z = 0.0f;
+	g_height = 0.5f;
+	g_item_point.x = 0.3f;
+	g_item_point.y = 0.0f;
+	g_item_point.z = 0.0f;
+	g_lines = 0;
+}
+
+static bool is_behind_wall()
+{
+	return title_update_item_is_behind_wall(k_test_unit, k_test_item);
+}
+
+static void test_walls()
+{
+	build_wall();
+	check("an item behind a wall", is_behind_wall());
+	check("six lines and the two points beside the item", g_lines == 8);
+
+	build_wall();
+	g_item_point.x = -0.1f;
+	check("an item on the same side", !is_behind_wall() && g_lines == 1);
+
+	build_wall();
+	g_wall.top = 0.2f;
+	check("a wall lower than the head", !is_behind_wall());
+
+	build_wall();
+	g_wall.side_end = 0.05f;
+	check("a wall that ends between the middle and the right line", !is_behind_wall());
+	g_wall.side_end = 0.08f;
+	check("a wall that ends past the outer lines", is_behind_wall());
+	g_wall.side_end = 10.0f;
+	g_wall.side_start = -0.05f;
+	check("the same on the other side", !is_behind_wall());
+
+	build_wall();
+	g_feet.x = -0.0001f;
+	g_item_point.x = 0.0f;
+	g_item_point.z = -0.3f;
+	check("an item almost straight below", is_behind_wall());
+	g_feet.x = g_item_point.x = 0.0f;
+	check("an item straight below on the same side", !is_behind_wall());
+
+	build_wall();
+	g_item_kind = _object_kind_equipment;
+	check("equipment counts as an item", is_behind_wall());
+	g_item_kind = _object_kind_vehicle;
+	check("a vehicle is no item", !is_behind_wall());
+
+	build_wall();
+	g_unit_kind = _object_kind_vehicle;
+	check("only bipeds are stopped", !is_behind_wall());
+
+	build_wall();
+	g_game.game_mode = _game_mode_campaign_level;
+	check("the campaign is as on the disc", !is_behind_wall() && g_lines == 0);
+
+	build_wall();
+	g_setting = 0;
+	check("nothing is stopped while the setting is off", !is_behind_wall() && g_lines == 0);
+}
+
+static s_players_globals g_users;
+s_local_player_assignments *g_local_player_assignments = (s_local_player_assignments *)&g_users;
+
+/* Two players share the screen of a multiplayer game. */
+static void share_screen()
+{
+	g_setting = 1;
+	g_game.game_mode = _game_mode_multiplayer;
+	g_users.user_count = 2;
+}
+
+static bool hides(long type, long subtype, bool response_is_for_team)
+{
+	s_event event;
+	memset(&event, 0, sizeof(event));
+	event.type = type;
+	event.subtype = subtype;
+	return title_update_hides_event_text(&event, response_is_for_team);
+}
+
+static void test_shared_screen()
+{
+	share_screen();
+	check("no message for each item on a shared screen", title_update_hides_item_messages());
+	check("a team does not read of a kill", hides(_game_event_group_general, _match_event_kill, true));
+	check("the killer and the victim do", !hides(_game_event_group_general, _match_event_kill, false));
+	check("the same for the last kind of kill", hides(_game_event_group_general, _match_event_stealth, true) &&
+		!hides(_game_event_group_general, _match_event_stealth, false));
+	check("a new lead is only heard", hides(_game_event_group_general, _match_event_team_took_lead, false));
+	check("the first and the last warning of the score", hides(_game_event_group_general, _score_warning_sixty, false) &&
+		hides(_game_event_group_general, _score_warning_team_ten, false));
+	check("the end of the game is still read", !hides(_game_event_group_general, _match_event_game_over, true));
+	check("a suicide too", !hides(_game_event_group_general, _match_event_suicide, true));
+	check("the ball: taken, dropped", hides(_game_event_group_oddball, _oddball_event_picked_up, false) &&
+		!hides(_game_event_group_oddball, _oddball_event_dropped, false));
+	check("the hill: contested, moved", hides(_game_event_group_king_of_the_hill, _hill_event_contested, false) &&
+		!hides(_game_event_group_king_of_the_hill, _hill_event_moved, false));
+	check("the juggernaut: a new one, killed", hides(_game_event_group_juggernaut, _juggernaut_event_new_juggernaut, false) &&
+		!hides(_game_event_group_juggernaut, _juggernaut_event_killed, false));
+	check("other game types keep their texts", !hides(_game_event_group_ctf, 1, true) && !hides(_game_event_group_assault, 1, true));
+	check("unknown events keep their texts", !hides(_game_event_group_general, -1, true) && !hides(-1, 0, true));
+
+	g_users.user_count = 1;
+	check("one player alone reads everything", !title_update_hides_item_messages() &&
+		!hides(_game_event_group_general, _match_event_kill, true));
+
+	share_screen();
+	g_game.game_mode = _game_mode_campaign_level;
+	check("the campaign names each item", !title_update_hides_item_messages());
+
+	share_screen();
+	g_setting = 0;
+	check("everything is read while the setting is off", !title_update_hides_item_messages() &&
+		!hides(_game_event_group_general, _match_event_kill, true) && !title_update_changes_multiplayer());
+}
+
 int main()
 {
 	test_weapons();
 	test_missing_things();
 	test_when_it_applies();
 	test_teleporters();
+	test_walls();
+	test_shared_screen();
 	printf("title update: %s\n", g_failures ? "FAILED" : "in order");
 	return g_failures != 0;
 }

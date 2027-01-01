@@ -42,6 +42,7 @@
 #include "cutscene_state.h"
 #include "game_allegiances.h"
 #include "render_view_records.h"
+#include "title_update.h"
 
 // Returns true if the HUD counts the weapon as depleted when deciding whether to suggest another one.
 // The first magazine must have capacity but no loaded or reserve rounds. Reserve capacity does not matter.
@@ -86,6 +87,10 @@ void __stdcall hud_message_item_announce_single(long definition_index, long loca
 // @retail 0x191ec4
 void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count)
 {
+#if GAME_BUILD
+	if (title_update_hides_item_messages())
+		return;
+#endif
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =
@@ -125,6 +130,10 @@ void __stdcall hud_message_expire_item_count(long local_player_index, long defin
 // @retail 0x191fab
 void __stdcall hud_message_show_item_pickup(long definition_index, long local_player_index)
 {
+#if GAME_BUILD
+	if (title_update_hides_item_messages())
+		return;
+#endif
 	if (local_player_index != NONE)
 	{
 		s_item_definition *definition =

@@ -29,8 +29,7 @@ enum e_game_event_group
 	k_game_event_group_count
 };
 
-/* Events of the general group. e_score_warning_event in player_queries.cpp also defines
-   subtypes 7 through 10, 47 and 48 for announcements of the points left to win. */
+/* Events of the general group. e_score_warning_event below has its subtypes 7 through 10, 47 and 48. */
 enum e_match_event
 {
 	_match_event_kill = 0,
@@ -75,6 +74,47 @@ enum e_match_event
 	_match_event_teleporter_blocked = 46 /* A player stood in the way of a teleporter for too long. */
 };
 
+/* More events of the general group: they announce how many points are left to win. */
+enum e_score_warning_event
+{
+	_score_warning_sixty = 7,
+	_score_warning_team_sixty = 8,
+	_score_warning_thirty = 9,
+	_score_warning_team_thirty = 10,
+	_score_warning_ten = 0x2f,
+	_score_warning_team_ten = 0x30
+};
+
+/* Events of the group _game_event_group_oddball. */
+enum e_oddball_event
+{
+	_oddball_event_player_ready = 0,
+	_oddball_event_spawned = 1,
+	_oddball_event_picked_up = 2,
+	_oddball_event_dropped = 3,
+	_oddball_event_returned = 4,
+	_oddball_event_five_possession_intervals = 5
+};
+
+/* Events of the group _game_event_group_king_of_the_hill. */
+enum e_hill_event
+{
+	_hill_event_opening = 0,
+	_hill_event_controlled = 1,
+	_hill_event_contested = 2,
+	_hill_event_moved = 4,
+	_hill_event_team_controlled = 5,
+	_hill_event_team_contested = 6
+};
+
+/* Events of the group _game_event_group_juggernaut. */
+enum e_juggernaut_event
+{
+	_juggernaut_event_started = 0,
+	_juggernaut_event_new_juggernaut = 1,
+	_juggernaut_event_killed = 2
+};
+
 /* One event of a match. The cause is the player or team that acted. The effect is the player or team that
    the event affects. The game rules give this record to the announcer (game_engine_event_dispatch) and the
    simulation (simulation_event_send_game_engine). A missing player or team
@@ -82,7 +122,7 @@ enum e_match_event
 struct s_event
 {
 	long type;  /* e_game_event_group */
-	long subtype;  /* The general group uses e_match_event and e_score_warning_event in player_queries.cpp.
+	long subtype;  /* The general group uses e_match_event and e_score_warning_event.
 	                  See ctf_assault.h for flags and bombs. */
 	long recipient_player_index;  /* NONE announces it to everyone */
 	long cause_player_index;
