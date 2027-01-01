@@ -128,6 +128,27 @@ def test_a_value_that_cannot_be_written_stops_the_build(folder, tmp_path, change
     assert not (tmp_path / 'new.map').exists()
 
 
+def test_tags_can_share_records(tmp_path):
+    """The sound of the made-up map becomes a second weapon whose list leads to the first one's magazine."""
+    data = bytearray(made_map())
+    gun, length = PLACE + GUN_AT, 0x400
+    struct.pack_into('<4sIII', data, PLACE + 0x50, b'paew', 0xe1750001, BASE + GUN_AT + length, length)
+    data[gun + length:gun + 2 * length] = data[gun:gun + length]
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    (tmp_path / 'two.map').write_bytes(data)
+    map_tags.unpack(tmp_path / 'two.map', tmp_path / 'two')
+    path = tmp_path / 'two/tags/sounds/bang.weap.json'
+    content = json.loads(path.read_text())
+    assert content['fields']['magazines'][0]['rounds_loaded_maximum'] == 36
+    edit(tmp_path / 'two', lambda f: f['magazines'][0].update(rounds_loaded_maximum=72))
+    changes = map_tags.rebuild(tmp_path / 'two')[1]
+    assert [c[0] for c in changes] == ['weap:objects\\gun', 'weap:sounds\\bang']
+    content['fields']['magazines'][0]['rounds_loaded_maximum'] = 72
+    path.write_text(json.dumps(content))
+    with pytest.raises(map_tags.MapError, match='another tag'):
+        map_tags.rebuild(tmp_path / 'two')
+
+
 def test_names_cannot_leave_the_folder(tmp_path):
     (tmp_path / 'made.map').write_bytes(made_map(('..\\..\\C:\\gun', 'con\\BANG', 'x')))
     map_tags.unpack(tmp_path / 'made.map', tmp_path / 'made')

@@ -79,6 +79,16 @@ class MapFile:
             return self.place + self.first + offset - second_at
         return None
 
+    def bytes_at(self, address, size):
+        """Return SIZE bytes at ADDRESS in the game's memory, or None if the blocks lack them."""
+        place = self.place_of(address, size)
+        return None if place is None else self.data[place:place + size]
+
+    def tags_with(self, address):
+        """Return the tags whose bytes contain ADDRESS as a 32-bit number, such as those that share a list."""
+        word = struct.pack('<I', address)
+        return [t for t in self.tags if t.place is not None and word in self.data[t.place:t.place + t.size]]
+
     def _names(self, count):
         """Return the names of the tags in order. The header has the number, place and length of their list."""
         number, names_at, length, places_at = struct.unpack_from('<4I', self.data, 0x2c0)

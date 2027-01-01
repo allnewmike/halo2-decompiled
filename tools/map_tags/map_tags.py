@@ -65,7 +65,7 @@ def unpack(map_path, folder):
         at += piece['size']
         if 'tag' in piece:
             tag = by_slot[piece['tag']]
-            values = read_tag(TagBytes(content, tag.address, found.tags), tag.group)
+            values = read_tag(TagBytes(content, tag.address, found.tags, found.bytes_at), tag.group)
             if values is not None:
                 write(folder / (piece['file'].removesuffix('.bin') + '.json'),
                       as_json({'tag': f'{tag.group}:{tag.name}', 'fields': values}))
@@ -86,7 +86,8 @@ def as_json(value):
 
 
 def rebuild(folder):
-    """Return (the bytes of the map, [(tag, field, old value, new value)], whether the map is the original)."""
+    """Return (the bytes of the map, [(tag, field, old value, new value)], whether the map is the original).
+    Other tags can share a changed list. Each then has an entry of its own in the changes, without values."""
     index = json.loads((folder / INDEX).read_text(encoding='utf-8'))
     if index.get('format') != FORMAT:
         raise MapError(f'{folder / INDEX} is from another version of this tool')
@@ -103,13 +104,16 @@ def rebuild(folder):
         path = piece_path(folder, piece).with_suffix('.json')
         if 'tag' in piece and path.exists():
             tag = by_slot[piece['tag']]
-            content = TagBytes(data[at:at + piece['size']], tag.address, found.tags)
+            content = TagBytes(data[at:at + piece['size']], tag.address, found.tags, found.bytes_at)
             try:
                 changed = write_tag(content, tag.group, json.loads(path.read_text(encoding='utf-8'))['fields'])
             except (FieldError, ValueError, KeyError) as error:
                 raise MapError(f'{path}: {error}') from None
             data[at:at + piece['size']] = content.data
             changes += [(f'{tag.group}:{tag.name}', *change) for change in changed]
+            for field, address in content.changed_lists:
+                changes += [(f'{other.group}:{other.name}', f'shares {field} of {tag.name}', None, None)
+                            for other in found.tags_with(address) if other.slot != tag.slot]
         at += piece['size']
     struct.pack_into('<I', data, CHECKSUM_AT, checksum(bytes(data[HEADER_BYTES:])))
     return bytes(data), changes, hashlib.sha256(data).hexdigest() == index['sha256']
@@ -134,7 +138,7 @@ def pack(folder, map_path):
 
 def say_changes(changes, original):
     for tag, field, old, new in changes:
-        print(f'{tag}  {field}: {json.dumps(old)} -> {json.dumps(new)}')
+        print(f'{tag}  {field}' + ('' if old is None and new is None else f': {json.dumps(old)} -> {json.dumps(new)}'))
     if original:
         print('The same as the original map, byte for byte.')
     elif not changes:

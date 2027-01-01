@@ -40,6 +40,9 @@ Each tag has a `.bin` file. So far only weapons (`weap`) also have a `.json` fil
 The names come from the game's source, where [weapon_definition.h](../../include/weapons/weapon_definition.h)
 says what each one does.
 
+Tags with equal records can share one copy in the map. `changes` and `pack` name the other tags that a change reaches.
+Records that belong to another tag can be read but not changed.
+
 ## What it cannot do yet
 
 - Add or remove records, such as a second magazine, or change the length of a tag.

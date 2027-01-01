@@ -21,9 +21,11 @@ class FieldError(Exception):
 class TagBytes:
     """The bytes of one tag, which can be changed. Addresses inside the tag lead to places in its bytes."""
 
-    def __init__(self, data, address, tags):
-        """tags is the list of all Tag records of the map, for the names of other tags."""
-        self.data, self.address = bytearray(data), address
+    def __init__(self, data, address, tags, read_elsewhere=lambda address, size: None):
+        """tags is the list of all Tag records of the map, for the names of other tags. read_elsewhere returns bytes of
+        the map outside the tag, or None."""
+        self.data, self.address, self.read_elsewhere = bytearray(data), address, read_elsewhere
+        self.changed_lists = []  # (field, address) of every list with a changed record
         self.names = {t.datum: f'{t.group}:{t.name}' for t in tags}
         self.numbers = {}
         for tag in tags:
@@ -51,25 +53,34 @@ def _read(tag, layout, base):
 
 
 def _items(tag, field, at):
-    """Return (number of records, the place of the first, their layout). The place is None if the source does not say
-    what the records are or if they stand outside the tag."""
+    """Return (number of records, the bytes that hold them, the place of the first there, their layout).
+    Tags with equal records share one copy, so the bytes can be those of another tag. They are None if the source does
+    not say what the records are or if the map does not have them."""
     count, address = struct.unpack_from('<iI', tag.data, at)
     layout = LAYOUTS['structures'].get(field.get('of'))
-    if not count or not layout:
-        return count, None, layout
-    place = address - tag.address
-    if count < 0 or place < 0 or place + count * layout['size'] > len(tag.data):
-        return count, None, layout
-    return count, place, layout
+    if count <= 0 or not layout:
+        return count, None, 0, layout
+    place, size = address - tag.address, count * layout['size']
+    if 0 <= place <= len(tag.data) - size:
+        return count, tag, place, layout
+    data = tag.read_elsewhere(address, size)
+    return count, data and _copy(tag, data, address), 0, layout
+
+
+def _copy(tag, data, address):
+    """Return other bytes of the map with the same names for its tags."""
+    other = TagBytes(data, address, [], tag.read_elsewhere)
+    other.names, other.numbers = tag.names, tag.numbers
+    return other
 
 
 def _get(tag, field, at):
     kind = field['type']
     if kind == 'list':
-        count, place, layout = _items(tag, field, at)
-        if count and place is None:
+        count, source, place, layout = _items(tag, field, at)
+        if count and not source:
             return f'{count} records that this tool cannot read yet'
-        return [_read(tag, layout, place + i * layout['size']) for i in range(count)]
+        return [_read(source, layout, place + i * layout['size']) for i in range(count)]
     if 'count' in field:
         size = 8 if kind == 'tag' else struct.calcsize(NUMBERS[kind])
         single = {k: v for k, v in field.items() if k != 'count'}
@@ -120,11 +131,14 @@ def _put(tag, field, at, value, where, changes):
     if _same(old, value):
         return
     if kind == 'list':
-        _, place, layout = _items(tag, field, at)
+        _, source, place, layout = _items(tag, field, at)
         if not isinstance(old, list):
             raise FieldError(f'{where}: this tool cannot change these records yet')
+        if old and source is not tag:
+            raise FieldError(f'{where}: these records belong to another tag, so this tool cannot change them here')
         if not isinstance(value, list) or len(value) != len(old):
             raise FieldError(f'{where}: this tool cannot add or remove records yet. The map has {len(old)}')
+        tag.changed_lists.append((where, struct.unpack_from('<I', tag.data, at + 4)[0]))
         for number, item in enumerate(value):
             _write(tag, layout, place + number * layout['size'], item, f'{where}[{number}].', changes)
         return
