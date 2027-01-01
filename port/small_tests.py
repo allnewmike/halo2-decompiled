@@ -69,7 +69,7 @@ SEPARATE_SUITES = {
     # The app builder's compiler, packaging and library checks.
     "android": "build_app",
     # Each compiler pass, source check or comparison has its own driver.
-    "compat": """assembly_carry campaign_players compat_tools console_code console_code_helpers
+    "compat": """assembly_carry campaign_players title_update compat_tools console_code console_code_helpers
                  console_code_registers console_code_runner console_results evaluation_order failures
                  file_limits float_rules float_unit host_differences kept_objects level_limits
                  msvc_runtime network_limits print_io reciprocal replaced_names start_order tools

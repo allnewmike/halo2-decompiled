@@ -123,6 +123,13 @@ struct s_teleporter_runtime
 };
 CHECK_OFFSET(s_teleporter_runtime, constants, 0x534);
 
+/* The two ends of a teleporter, as marker types of s_marker_entry. */
+enum
+{
+	_teleporter_marker_entrance = 7,
+	_teleporter_marker_exit = 8
+};
+
 /* g_globals_tag names the multiplayer globals tag. */
 struct s_teleporter_globals_definition
 {

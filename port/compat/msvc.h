@@ -229,6 +229,8 @@ static inline float port_rounded(float x)
 #define PORT_MAP_COPY_SIGNAL
 /* include/players/campaign_players.h: port/runtime/console.c */
 #define PORT_CAMPAIGN_PLAYERS
+/* include/game_rules/title_update.h: port/runtime/console.c */
+#define PORT_TITLE_UPDATE
 /* include/rendering/split_screen_detail.h: port/runtime/console.c
    include/rendering/render_lights_shadows_sky.h: port/graphics/model_detail.c */
 #define PORT_SPLIT_SCREEN_DETAIL

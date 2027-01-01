@@ -1094,6 +1094,7 @@ struct s_structure_bsp_reference;
 struct s_cutscene_flag;          /* cutscene_points.h */
 struct s_cutscene_camera_point;
 struct s_scenario_order;
+struct s_scenario_level_data;
 struct s_ai_scene;
 struct s_ai_trigger;
 struct s_weapon_rule;
@@ -1334,7 +1335,10 @@ struct s_loaded_scenario
 	s_tag_reference const *placement_definitions;
 	long bsp_transition_volume_count;
 	s_bsp_transition_volume_reference *bsp_transition_volumes;
-	byte unknown388[0x3a4 - 0x388];
+	byte unknown388[0x398 - 0x388];
+	long level_data_count;
+	s_scenario_level_data *level_data;  /* the map's own entries for the level lists (level_definitions.h) */
+	byte unknown3a0[0x3a4 - 0x3a0];
 	long territory_string_list_index;
 	byte unknown3a8[0x3b0 - 0x3a8];
 	long ai_dialogue_globals_count;
@@ -1408,6 +1412,7 @@ CHECK_OFFSET(s_loaded_scenario, starting_profiles, 0xfc);
 CHECK_OFFSET(s_loaded_scenario, starting_locations, 0x104);
 CHECK_OFFSET(s_loaded_scenario, bsp_transition_volume_count, 0x380);
 CHECK_OFFSET(s_loaded_scenario, bsp_transition_volumes, 0x384);
+CHECK_OFFSET(s_loaded_scenario, level_data, 0x39c);
 CHECK_OFFSET(s_loaded_scenario, territory_string_list_index, 0x3a4);
 CHECK_OFFSET(s_loaded_scenario, objectives_string_list_index, 0x3bc);
 CHECK_OFFSET(s_loaded_scenario, trigger_volume_entries, 0x10c);

@@ -14,6 +14,7 @@
 #include "main_map_resources.h"
 #include "map_tags_and_load_progress.h"
 #include "map_physics_shapes.h"
+#include "title_update.h"
 
 bool g_main_map_load_in_progress;
 dword g_main_map_load_start_time;
@@ -56,6 +57,10 @@ bool main_load_from_options(s_game_options const *options)
 		{
 			// The map's tags supply the shapes for collision tests.
 			map_construct_physics_shapes();
+#if GAME_BUILD
+			// Later updates of the game change some values of a multiplayer map at this point.
+			title_update_apply_to_map();
+#endif
 			main_map_activate_caches(false, map_name);
 			loaded = true;
 			g_main_map_load_in_progress = false;
