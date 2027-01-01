@@ -64,7 +64,10 @@ off some of the same cases had to differ; that shows that the cases reach the ch
 - `port/compat/title_update_test.py` tests most of these parts with the setting on and off.
 - Only read, not run beside it: the sign of leaning and the margins of the screen.
 
-This way can't show how the parts work together. No real map and no game between two machines has been played with any
+The balance was also run on the disc's map Lockout, with the update's own code and with the fork's. Both left all of the
+map's tags in memory the same, byte for byte, with the same 38 values changed.
+
+This way can't show how the parts work together. No match on a real map and no game between two machines has been played with any
 of it, and nobody has compared pictures.
 
 ## Weapon balance
@@ -73,25 +76,32 @@ of it, and nobody has compared pictures.
 only on multiplayer maps, and writes over values in memory. The map files stay as they were. "Entry" is the place in the
 multiplayer globals' list of weapons.
 
-| What | New value | Is the name sure? |
+| What | On the disc | In 1.5 |
 | --- | --- | --- |
-| Battle rifle (entry 3), least and greatest spread | 0.1 degree | confirmed |
-| Magnum (entry 0), bullet: minimum, lower and upper damage | 5.5 each | confirmed |
-| SMG (entry 1), bullet: lower and upper damage | 4.625 each | confirmed, read from the map Turf |
-| SMG, melee: minimum, lower and upper damage | 55, 75, 75 | confirmed, read from the map Turf |
-| Rocket launcher (entry 5), melee | 55, 90, 90 | confirmed |
-| Plasma rifle (entry 7), barrel's `alternate_damage_scale` | 0.7 | confirmed, read from the map Turf |
-| Brute shot (entry 12), melee | 90, 120, 120 | likely |
-| Brute shot, blast | 30, 60, 60 | likely |
-| Frag grenade (grenade 0), blast | 50, 160, 160 | likely |
-| Plasma grenade (grenade 1), blast | 50, 200, 200 | likely |
-| Both grenades, blast radius | 0.5 to 1.75 | |
-| Both grenades, `direct`, `inner` and `outer_rider_multiplier` | 1.5, 0.75, 0.75 | |
-| Both grenades, `arming_seconds` | 1.3 | |
-| Plasma grenade, least and greatest fuse time | 0.9 seconds | likely |
-| Entry 7 of the list of vehicles, `cull_radius` | 0.5 | open: which vehicle |
+| Battle rifle (entry 3), least and greatest spread | 0.3 and 0.6 degrees | 0.1 degree |
+| Magnum (entry 0), bullet: minimum, lower and upper damage | 8 each | 5.5 each |
+| SMG (entry 1), bullet: lower and upper damage | 4.75 | 4.625 |
+| SMG, melee (`strike_melee`): minimum, lower and upper damage | 20, 60, 60 | 55, 75, 75 |
+| Rocket launcher (entry 5), melee (`smash_melee`) | 40, 120, 120 | 55, 90, 90 |
+| Brute shot (entry 12), melee (`slice_melee`) | 70, 70, 70 | 90, 120, 120 |
+| Brute shot, blast | 25, 50, 50 | 30, 60, 60 |
+| Plasma rifle (entry 7), barrel's `alternate_damage_scale` | 0.75 | 0.7 |
+| Frag grenade (grenade 0), blast: lower and upper damage | 150 | 160 |
+| Plasma grenade (grenade 1), blast: lower and upper damage | 120 | 200 |
+| Frag grenade, blast radius | 0.75 to 1.75 | 0.5 to 1.75 |
+| Plasma grenade, blast radius | 0.75 to 1.5 | 0.5 to 1.75 |
+| Both grenades, `direct`, `inner` and `outer_rider_multiplier` | 1, 0.5, 0.5 | 1.5, 0.75, 0.75 |
+| Both grenades, `arming_seconds` | 1.5 | 1.3 |
+| Plasma grenade, least and greatest fuse time | 1.5 seconds | 0.9 seconds |
+| Human turret `h_turret_ap` (entry 7 of the vehicles), `cull_radius` | 0.42 | 0.5 |
 
-**Open.** The disc's values of these fields, which would show how big each change is. A real map has them.
+The names and the disc's values are **confirmed** on the disc's map Lockout. The
+minimum damage of both grenades' blasts is 50 in both versions.
+
+**Confirmed**: weapons share the melee records, so these changes reach more weapons than the three named above. In
+Lockout `strike_melee` also belongs to the battle rifle, magnum, shotgun, sniper rifle, needler, plasma pistol, plasma
+rifles, carbine and beam rifle; `smash_melee` to many of the same and to the flag, ball and bomb; `slice_melee` to the
+energy sword. Which blow of each weapon uses which record was not looked at.
 
 ## Moved teleporters
 
@@ -142,6 +152,9 @@ The messages that name each item a player takes are left out too (0x191ec4 and 0
 **Confirmed.** With more than one player on the screen, 1.5 draws only those lights of the map that carry a certain flag
 (`light_should_draw`). It also keeps the wide margins of the screen, 48 and 36, in 480p (progressive), where the disc
 uses narrow ones; this part does not depend on the number of players.
+
+**Confirmed** in the map Lockout: 2 of its 58 lights carry the flag, and both are the flashlight. So on a shared screen
+the light of muzzle flashes, plasma and explosions no longer falls on the surroundings.
 
 **Confirmed.** `player_perform_action_requests` no longer shows on a player's marker that the player leans left or
 right. Nothing else in the update does it instead.
