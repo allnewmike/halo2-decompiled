@@ -12,6 +12,7 @@
 #include "pending_messages.h"
 #include "x87_round.h"
 #include "online_storage.h"
+#include "title_update.h"
 #include <string.h>
 
 // @flags /O2 /arch:SSE /Gr
@@ -69,6 +70,9 @@ enum
 	k_simulation_join_ms = 60000,
 	k_state_send_retry_ms = 2000,
 	k_client_recovery_ms = 180000,
+#if GAME_BUILD
+	k_updated_simulation_join_ms = 30000, /* in update 1.5 */
+#endif
 
 	/* The network observer: connecting, timeouts, traffic samples, budgets and probes. */
 	k_no_initial_delay = 0,
@@ -84,6 +88,9 @@ enum
 	k_blocked_channel_wait_ms = 1000,
 	k_unused_channel_wait_ms = 5000,
 	k_receive_silence_ms = 10000,
+#if GAME_BUILD
+	k_updated_receive_silence_ms = 4000, /* in update 1.5 */
+#endif
 	k_minimum_burst_bytes = 200,
 	k_traffic_window_ms = 2000,
 	k_maximum_sample_span_ms = 4000,
@@ -578,6 +585,10 @@ void network_configuration_set_simulation_defaults()
 	g_network_configuration.control_expiry_time = k_control_expiry_seconds;
 	g_network_configuration.maximum_join_buffer_count = k_join_buffer_limit;
 	g_network_configuration.simulation_join_time = k_simulation_join_ms;
+#if GAME_BUILD
+	if (port_title_update())
+		g_network_configuration.simulation_join_time = k_updated_simulation_join_ms;
+#endif
 	g_network_configuration.state_send_attempt_count = 3;
 	g_network_configuration.state_send_retry_time = k_state_send_retry_ms;
 	g_network_configuration.maximum_failed_join_count = 5;
@@ -616,6 +627,10 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.blocked_channel_wait_time = k_blocked_channel_wait_ms;
 	OBSERVER_DEFAULTS.unused_channel_wait_time = k_unused_channel_wait_ms;
 	OBSERVER_DEFAULTS.receive_silence_time = k_receive_silence_ms;
+#if GAME_BUILD
+	if (port_title_update())
+		OBSERVER_DEFAULTS.receive_silence_time = k_updated_receive_silence_ms;
+#endif
 
 	// Choose a packet rate as a fraction of the frame rate.
 	OBSERVER_DEFAULTS.reliable_window_threshold = 0.5f;

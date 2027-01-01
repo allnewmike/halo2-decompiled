@@ -78,6 +78,7 @@
 #include "bit_vector.h"
 #include "player_slots.h"
 #include "port_differences.h"
+#include "title_update.h"
 #include "float_rounding.h"
 
 enum
@@ -621,6 +622,10 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 			candidate.object_index = object_index;
 			candidate.flags = (byte)pickup_flags;
 			candidate.priority = objective ? _interaction_objective_weapon : _interaction_weapon;
+#if GAME_BUILD
+			if (title_update_item_is_behind_wall(player->unit_index, object_index))
+				return;
+#endif
 			player_interaction_keep_better_target(*player_reference, &candidate, *best_reference);
 		}
 	}
@@ -1760,6 +1765,10 @@ void __stdcall player_touch_item(long player_index, long object_index)
 	real radius = unit->bounds_radius + k_item_touch_distance;
 	if (!(delta.j * delta.j + delta.i * delta.i + delta.k * delta.k < radius * radius))
 		return;
+#if GAME_BUILD
+	if (title_update_item_is_behind_wall(player->unit_index, object_index))
+		return;
+#endif
 
 	// Try to refill the current weapon first, then wrap around the inventory.
 	long weapon_index = NONE;

@@ -141,6 +141,7 @@
 #include "physics_model_body_assembly.h"
 #include "value_limits.h"
 #include "whole_byte.h"
+#include "title_update.h"
 #include <stddef.h>
 
 enum
@@ -953,6 +954,11 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 			s_biped_header *header = &BIPED_HEADER_AT(parent_index);
 			long parent_type = header->type;
 
+#if GAME_BUILD
+			// Update 1.5 ends a sword lunge as soon as the biped rides or hangs on something.
+			if (port_title_update() && biped->physics_mode == _biped_physics_lunge)
+				biped_restore_default_physics(biped_object_index);
+#endif
 			if (parent_type == _object_kind_vehicle)
 			{
 				s_vehicle_record *vehicle = header->vehicle;

@@ -270,6 +270,13 @@ CHECK_SIZE(c_simulation_entity_database, 0x8014);
    occupied entries even if it skips the comparison or the comparison fails. */
 void __fastcall entry_table_flush_updates(c_simulation_entity_database *table);
 
+#if GAME_BUILD
+/* Marks fields of an entity like simulation_entity_mark_changed and makes the next flush send them even if they have
+   not changed. Does nothing unless this machine is the host of a distributed game and owns the entity. Update 1.5
+   uses it. */
+void __fastcall simulation_entity_resend_fields(long identifier, dword mask);
+#endif
+
 /* Reserves a local slot with cleared creation data and state. Returns the identifier or NONE on failure. */
 long __fastcall entity_table_new_entity(c_simulation_entity_database *table, long entity_type);
 

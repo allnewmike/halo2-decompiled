@@ -54,6 +54,7 @@
 #include "simulation_position_encoding.h"
 #include "value_limits.h"
 #include "port_differences.h"
+#include "title_update.h"
 
 // The fields that can accompany a unit's creation and the weapon fields of all four slots.
 enum
@@ -1005,7 +1006,11 @@ bool c_unit_enter_vehicle_event_definition::apply(long entity_count, long const 
 				{
 					long blocker_index;
 					bool is_boarding_seat;
-					if (vehicle_seat_can_take_unit(unit_index, vehicle_index, (short)*seat_index, &blocker_index, &is_boarding_seat))
+					if (vehicle_seat_can_take_unit(unit_index, vehicle_index, (short)*seat_index, &blocker_index, &is_boarding_seat)
+#if GAME_BUILD
+						&& !title_update_is_out_of_reach(unit_index, vehicle_index, k_updated_vehicle_reach)
+#endif
+						)
 					{
 						s_unit_request request;
 						memset(&request, 0, sizeof(request));
@@ -1210,7 +1215,11 @@ bool c_vehicle_flip_event_definition::apply(long entity_count, long const *entit
 			{
 				s_object_header_datum *current_headers = (s_object_header_datum *)g_object_headers->data;
 				if (!TEST_FIELD_BIT(OBJECT(unit_index)->body_depleted) &&
-					!TEST_FIELD_BIT(current_headers[vehicle_index & k_object_pool_index_mask].object->body_depleted))
+					!TEST_FIELD_BIT(current_headers[vehicle_index & k_object_pool_index_mask].object->body_depleted)
+#if GAME_BUILD
+					&& !title_update_is_out_of_reach(unit_index, vehicle_index, k_updated_vehicle_reach)
+#endif
+					)
 				{
 					s_unit_request request;
 					request.type = _unit_request_vehicle_flip;

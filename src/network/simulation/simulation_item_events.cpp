@@ -52,6 +52,7 @@
 #include "weapons.h"
 #include "message_checks.h"
 #include "port_differences.h"
+#include "title_update.h"
 
 // simulation_definitions_register indexes each entity and event definition by its type number.
 c_item_type g_simulation_entity_item;
@@ -1289,7 +1290,11 @@ bool c_device_touch_event::apply(long entity_count, long const *entities, long d
 			if ((1 << ((s_object_header_datum *)pool->data)[unit & k_object_pool_index_mask].type) & k_object_unit_mask)
 			{
 				s_object_common_datum *unit_object = ((s_object_header_datum *)g_object_headers->data)[unit & k_object_pool_index_mask].object;
-				if (!((bool)unit_object->body_depleted))
+				if (!((bool)unit_object->body_depleted)
+#if GAME_BUILD
+					&& !title_update_is_out_of_reach(device, unit, k_updated_touch_reach)
+#endif
+					)
 					device_touched_by_unit(device, unit);
 			}
 		}
@@ -1425,7 +1430,11 @@ bool c_weapon_pickup_event::apply(long entity_count, long const *entities, long 
 							allowed = options[_pickup_replace_offhand];
 							break;
 						}
-						if (allowed)
+						if (allowed
+#if GAME_BUILD
+							&& !title_update_is_out_of_reach(unit, weapon, k_updated_touch_reach)
+#endif
+							)
 						{
 							s_unit_request request;
 							memset(&request, 0, sizeof(request));

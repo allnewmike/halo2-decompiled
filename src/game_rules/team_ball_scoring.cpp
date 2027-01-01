@@ -42,10 +42,6 @@
 enum
 {
 	_notice_ball_carrier = 0xe, // a status message, with a number beside those in game_engine_shared_rules.cpp
-	// Events of the group _game_event_group_oddball
-	_oddball_event_spawned = 1,
-	_oddball_event_returned = 4,
-	_oddball_event_five_possession_intervals = 5,
 	// The statistic "oddball-time-with-ball" (game_results_record_and_updates.cpp), beside those of e_game_statistic
 	_statistic_ball_time = 0x17
 };

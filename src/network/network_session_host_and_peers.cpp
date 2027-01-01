@@ -71,6 +71,7 @@
 #include "network_lifecycle.h"
 #include "join_request_sender.h"
 #include "port_differences.h"
+#include "title_update.h"
 
 // Placeholder until the host chooses a seed for the game.
 #define k_session_initial_random_seed 0xdeadbeef
@@ -82,6 +83,9 @@ enum
 	k_join_channel_time_unset = 0,
 	k_countdown_stopped = 0,            // seconds
 	k_election_early_resend_time = 500  // milliseconds
+#if GAME_BUILD
+	, k_candidate_wait_ms = 5000        // update 1.5: how long a host waits for the candidates before it chooses
+#endif
 };
 
 // Receives the join requests, departures and closing of a session and decides whether a player may join.
@@ -3955,9 +3959,25 @@ void __stdcall network_session_update_host_handoff(c_network_game_session *sessi
 						selected = i;
 				}
 			}
+#if GAME_BUILD
+			// Update 1.5 first gives every candidate time to get the latest roster and settings. After that the choice
+			// stands, even if it is this host itself.
+			bool is_choice_final = eligible_mask == handoff->candidate_mask;
+			if (port_title_update() && !is_choice_final)
+			{
+				if (network_session_time_now() - handoff->search_start_time >= k_candidate_wait_ms)
+					is_choice_final = true;
+				else
+					selected = NONE;
+			}
+#endif
 			if (selected == session->local_member_index)
 			{
+#if GAME_BUILD
+				if (is_choice_final)
+#else
 				if (eligible_mask == handoff->candidate_mask)
+#endif
 					search_over = true;
 			}
 			else if (selected != NONE)

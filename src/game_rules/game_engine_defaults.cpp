@@ -76,11 +76,6 @@ enum
 	_scenario_marker_oddball_spawn = 4,
 	k_oddball_home_team_designator = 8,
 
-	// Subtypes of _game_event_group_oddball.
-	_oddball_event_player_ready = 0,
-	_oddball_event_picked_up = 2,
-	_oddball_event_dropped = 3,
-
 	// Values of ball_carrier_speed. Anything else, normally 0, is slow.
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2,

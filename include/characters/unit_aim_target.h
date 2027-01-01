@@ -36,4 +36,15 @@ CHECK_OFFSET(s_unit_aim_target, aimed_player_index, 0x8);
 CHECK_OFFSET(s_unit_aim_target, target_point, 0xc);
 CHECK_OFFSET(s_unit_aim_target, aim_flags, 0x18);
 
+/* Forgets the aim assistance's target. */
+inline void unit_aim_target_clear(s_unit_aim_target *aim_target)
+{
+	aim_target->primary_aim_strength = 0.0f;
+	aim_target->secondary_aim_strength = 0.0f;
+	aim_target->target_object_index = NONE;
+	aim_target->target_marker_index = NONE;
+	aim_target->aimed_player_index = NONE;
+	aim_target->aim_flags = 0;
+}
+
 #endif

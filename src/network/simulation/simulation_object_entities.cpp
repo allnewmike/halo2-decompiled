@@ -54,6 +54,8 @@
 #include "weapon_definition.h"
 #include "object_base_type.h"
 #include "object_lifecycle.h"
+#include "items.h"
+#include "title_update.h"
 
 // The estimate for a turret's creation in bits, the number of player slots, and the widths in bits and largest codes of
 // the fields that updates add for devices and weapons.
@@ -1306,13 +1308,34 @@ bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *
 	return result;
 }
 
+#if GAME_BUILD
+// Applies the rest field of an item's update if flags has it. flags are the fields in the update. Update 1.5: an item
+// that the host moves while it lies still, or that comes to rest because the host says so, forgets what it lay on.
+static void item_apply_rest(long object_index, long flags, bool at_rest)
+{
+	bool was_at_rest = (OBJECT_DATUM_AT(object_index)->motion_state_flags & k_motion_at_rest) != 0;
+	if (port_title_update() && (flags & k_object_position_flag) && was_at_rest)
+		item_clear_support(object_index);
+	if (flags & k_item_rest_flag)
+	{
+		object_set_physics_at_rest(object_index, at_rest);
+		if (port_title_update() && at_rest && !was_at_rest)
+			item_clear_support(object_index);
+	}
+}
+#endif
+
 // Applies a received update to an item: the rest state first, then the common fields.
 // @retail 0xa03d0
 void c_item_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
 	s_simulation_item_state const *update = (s_simulation_item_state const *)state;
+#if GAME_BUILD
+	item_apply_rest(object_index, flags, update->at_rest);
+#else
 	if (flags & k_item_rest_flag)
 		object_set_physics_at_rest(object_index, update->at_rest);
+#endif
 	long common_flags = flags & k_object_update_mask;
 	if (common_flags)
 		simulation_object_apply_state(this, common_flags, object_index, state);
@@ -1389,8 +1412,12 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 	word item_flags = flags & k_item_update_mask;
 	if (item_flags)
 	{
+#if GAME_BUILD
+		item_apply_rest(object_index, item_flags, update->at_rest);
+#else
 		if (item_flags & k_item_rest_flag)
 			object_set_physics_at_rest(object_index, update->at_rest);
+#endif
 		long common_flags = item_flags & k_object_update_mask;
 		if (common_flags)
 			simulation_object_apply_state(this, common_flags, object_index, state);

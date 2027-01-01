@@ -36,9 +36,7 @@
 enum
 {
 	k_teleporter_message_capacity = 0x100,
-	k_teleporter_message_length = k_teleporter_message_capacity - 1,
-	_teleporter_marker_entrance = 7,
-	_teleporter_marker_exit = 8
+	k_teleporter_message_length = k_teleporter_message_capacity - 1
 };
 
 #define k_teleporter_blocked_message_seconds 4

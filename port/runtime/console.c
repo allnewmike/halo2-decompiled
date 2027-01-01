@@ -4,8 +4,8 @@
 
    - Start with port_XGetLanguage for language, video standard and flags,
      game region and automatic sign-in.
-   - port_campaign_players and port_split_screen_full_detail read the
-     port's settings. port_game_note logs up to 64 texts, once per address.
+   - port_campaign_players, port_title_update and port_split_screen_full_detail
+     read the port's settings. port_game_note logs up to 64 texts, once per address.
    - port_XGetLaunchInfo reads launch data. port_XLaunchNewImage handles
      requests to start another program or open the dashboard.
    - port_XLoadSection handles requests for loadable sections.
@@ -167,6 +167,13 @@ long PORT_HOST_CALL port_campaign_players(void)
 {
 	const unsigned long players = port_setting_number("HALO2_PORT_CAMPAIGN_PLAYERS", 2);
 	return players == 3 || players == 4 ? (long)players : 2;
+}
+
+/* whether multiplayer maps get the weapon values and the moved teleporters of the game's update 1.5
+   (include/game_rules/title_update.h): 1 if so, else 0 */
+long PORT_HOST_CALL port_title_update(void)
+{
+	return port_setting_number("HALO2_PORT_TITLE_UPDATE", 0) == 1;
 }
 
 /* whether every window of a split screen has one player's material detail

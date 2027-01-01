@@ -69,6 +69,7 @@
 #include "damage_report.h"
 #include "layout_checks.h"
 #include "object_lifecycle.h"
+#include "title_update.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -136,6 +137,7 @@ enum
 #define k_scroll_side_speed_limit 3.25f
 #define k_minimum_scroll_bounce_speed 1.5f
 #define k_scroll_bounce_factor 1.8f
+#define k_updated_flow_impact_speed 3.0f  /* update 1.5: from this speed into the surface on, the flow is left out */
 #define k_rest_spin_decay 0.9f
 
 struct s_object_axes
@@ -735,6 +737,34 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 	}
 }
 
+#if GAME_BUILD
+
+void __fastcall item_get_point_above_ground(long item_index, point3f *position)
+{
+	s_item *item = ITEM_GET(item_index);
+	s_object_marker marker;
+	if (TEST_FIELD_BIT(item->item.rests_on_structure) && item_marker_get(item_index, _marker_item_ground, &marker))
+	{
+		plane3f plane;
+		item_get_support_plane(*item, plane);
+		real distance = plane_distance_to_point(&plane, &marker.matrix.position);
+		point_offset_along_vector(&marker.matrix.position, &plane.n, k_item_surface_clearance - distance, position);
+	}
+	else
+	{
+		object_get_world_position(item_index, position);
+	}
+}
+
+void __fastcall item_clear_support(long item_index)
+{
+	s_item *item = ITEM_GET(item_index);
+	item->item.rests_on_structure = false;
+	item->item.rests_on_object = false;
+}
+
+#endif
+
 // Adds velocity and random spin to a loose item. An item with ignores_impulses set stays as it is.
 // Outside multiplayer, can_start_countdown lets it start the countdown of an item that detonates on impulse.
 // A countdown that already runs is left alone.
@@ -1257,7 +1287,12 @@ void __stdcall item_update_motion(long object_index)
 						if (bounce > k_maximum_object_bounce)
 							bounce = k_maximum_object_bounce;
 					}
-					if (field_bit_test(collision.surface_flags, _surface_moves_things_bit) && collision.type == _collision_hit_level)
+					if (field_bit_test(collision.surface_flags, _surface_moves_things_bit) && collision.type == _collision_hit_level
+#if GAME_BUILD
+						// Update 1.5: an item that hits hard bounces as on any other surface.
+						&& !(port_title_update() && fabs(normal_velocity) >= k_updated_flow_impact_speed)
+#endif
+						)
 					{
 						// A scrolling texture gives the surface a velocity called the flow.
 						// Below the sideways speed limit, accelerate in the sideways direction of impact_velocity.
