@@ -42,6 +42,14 @@ bool __fastcall title_update_hides_item_messages();
    as blocked. */
 bool __fastcall title_update_item_is_behind_wall(long unit_index, long item_index);
 
+/* How far apart two objects may be, in world units, when the host of a network game does what another machine asks. */
+#define k_updated_touch_reach 2.0f    /* to take a weapon, to hit in melee and to touch a device such as a door's switch */
+#define k_updated_vehicle_reach 4.0f  /* to enter a vehicle or to turn it over */
+
+/* Returns true if the setting is on and the centers of the two objects are farther apart than reach, so that the host
+   must not do what another machine asks, or false if it may. Both objects must exist. */
+bool __fastcall title_update_is_out_of_reach(long first_index, long second_index, real reach);
+
 #endif
 
 #endif

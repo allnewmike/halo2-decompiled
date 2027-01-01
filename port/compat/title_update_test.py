@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test what the game's update 1.5 changes: in a multiplayer map (src/game_rules/title_update.cpp), on the made-up map
-of title_update_test.cpp, and in what units do, in title_update_actions_test.cpp. The tests supply the value
-that port_title_update() normally reads from HALO2_PORT_TITLE_UPDATE.
+of title_update_test.cpp, in what units do, in title_update_actions_test.cpp, and in network games, in
+title_update_network_test.cpp. The tests supply the value that port_title_update() normally reads from
+HALO2_PORT_TITLE_UPDATE.
 
     python3 port/compat/title_update_test.py
 
@@ -21,6 +22,9 @@ HERE = Path(__file__).resolve().parent
 TESTS = (
     (HERE / "title_update_test.cpp", "title_update.cpp"),
     (HERE / "title_update_actions_test.cpp", "unit_actions.cpp", "biped_lunge_and_ragdoll.cpp"),
+    (HERE / "title_update_network_test.cpp", "title_update.cpp", "simulation_damage_events_apply.cpp",
+     "simulation_object_correction_choice.cpp", "network_tuning_defaults.cpp", "simulation_entity_table.cpp",
+     "simulation_entity_create.cpp"),
 )
 
 

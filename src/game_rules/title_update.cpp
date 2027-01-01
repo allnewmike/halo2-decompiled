@@ -4,7 +4,8 @@
    The numbers are the update's, read from its program (docs/title_update_1_5/README.md).
    Start at title_update_apply_to_map.
    The functions after it answer questions for the update's changes to the rules: player_interaction.cpp asks whether a
-   wall is in the way before a player takes an item, and the messages on the screen ask whether to leave a text out. */
+   wall is in the way before a player takes an item, the messages on the screen ask whether to leave a text out, and the
+   host of a network game asks whether a player is near enough to do what the player's machine reports. */
 
 #if GAME_BUILD
 
@@ -22,6 +23,7 @@
 #include "map_types.h"
 #include "multiplayer_globals.h"
 #include "multiplayer_starting_weapons.h"
+#include "object_datum.h"
 #include "object_kinds.h"
 #include "object_queries.h"
 #include "object_tag_definitions.h"
@@ -324,6 +326,12 @@ bool __fastcall title_update_hides_event_text(s_event const *event, bool respons
 		return event->subtype == _juggernaut_event_new_juggernaut;
 	}
 	return false;
+}
+
+bool __fastcall title_update_is_out_of_reach(long first_index, long second_index, real reach)
+{
+	return port_title_update() &&
+		distance_sq3f(&OBJECT_DATUM_AT(first_index)->bounds_center, &OBJECT_DATUM_AT(second_index)->bounds_center) > reach * reach;
 }
 
 /* Six lines run from the biped to the item, and one free line is enough. They start at the centers of the ball at its

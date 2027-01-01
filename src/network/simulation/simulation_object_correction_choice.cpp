@@ -24,6 +24,7 @@
 #include "physics_model_body_assembly.h"
 #include "physics_part_tables.h"
 #include "value_limits.h"
+#include "title_update.h"
 
 // The parts of size_and_flags in c_reference_object: whether the physics library has a name for the object, and its size.
 enum
@@ -43,6 +44,13 @@ enum
 #define k_vehicle_large_error 5.0f
 #define k_local_unit_large_error 3.0f
 #define k_local_vehicle_large_error 8.0f
+#if GAME_BUILD
+/* the same four limits in update 1.5 */
+#define k_updated_large_error 3.0f
+#define k_updated_vehicle_large_error 9.0f
+#define k_updated_local_unit_large_error 2.5f
+#define k_updated_local_vehicle_large_error 7.5f
+#endif
 
 // @retail 0xa9f20 deleting c_reference_object
 
@@ -108,6 +116,15 @@ long __stdcall simulation_object_choose_correction(long object_index, long motio
 		{
 			large_limit = is_vehicle ? k_vehicle_large_error : k_large_error;
 		}
+#if GAME_BUILD
+		if (port_title_update())
+		{
+			if (motion_source == _motion_for_local_unit)
+				large_limit = is_vehicle ? k_updated_local_vehicle_large_error : k_updated_local_unit_large_error;
+			else
+				large_limit = is_vehicle ? k_updated_vehicle_large_error : k_updated_large_error;
+		}
+#endif
 
 		// The position difference is computed twice to match the original's code.
 		// An error exactly at either limit is within it.

@@ -137,6 +137,7 @@
 #include "visibility_slots.h"
 #include "font_loading.h"
 #include "particle_tag_interface.h"
+#include "title_update.h"
 
 // Each texture stage has five bits in PSTextureModes.
 enum { k_texture_mode_bits = 5 };
@@ -8484,7 +8485,11 @@ void render_device_initialize()
 	render_globals_set_defaults();
 	// The margins that a television may cut off, narrower on one that shows progressive pictures
 	short vertical_margin, horizontal_margin;
-	if (g_video_480p_enabled && g_video_progressive_enabled)
+	if (g_video_480p_enabled && g_video_progressive_enabled
+#if GAME_BUILD
+		&& !port_title_update() // Update 1.5 uses the wide margins on every screen.
+#endif
+		)
 	{
 		horizontal_margin = 32;
 		vertical_margin = 24;

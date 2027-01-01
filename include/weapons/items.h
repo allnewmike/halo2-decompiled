@@ -32,6 +32,9 @@ void __fastcall item_get_position_or_carrier_head(long item_index, point3f *posi
 /* Writes a point just above the surface on which a resting item lies, at its ground marker. For any other item, and for
    one without that marker, it writes the item's world position. */
 void __fastcall item_get_point_above_ground(long item_index, point3f *position);
+
+/* Makes the item forget the surface or object that it rests on. */
+void __fastcall item_clear_support(long item_index);
 #endif
 
 /* Returns true and writes the first active item with a running countdown. On failure leaves the index alone. */

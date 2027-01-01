@@ -756,6 +756,13 @@ void __fastcall item_get_point_above_ground(long item_index, point3f *position)
 	}
 }
 
+void __fastcall item_clear_support(long item_index)
+{
+	s_item *item = ITEM_GET(item_index);
+	item->item.rests_on_structure = false;
+	item->item.rests_on_object = false;
+}
+
 #endif
 
 // Adds velocity and random spin to a loose item. An item with ignores_impulses set stays as it is.

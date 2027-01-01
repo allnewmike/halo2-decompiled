@@ -2,6 +2,7 @@
 
 What the last update for the console changed in the game's program, and how much of it this fork has.
 Keep this page current: move a line up as soon as it is confirmed, and say how it was confirmed.
+The aim is a game that plays like the updated one, not a program with the same bytes.
 
 - **Confirmed**: read in the 1.5 program, or checked as the line says.
 - **Likely**: follows from the code, but nobody has seen it in the running game.
@@ -24,22 +25,47 @@ change; search for `port_title_update` and `title_update_`.
 | Moved teleporters on two maps | in the fork |
 | No taking of items through walls | in the fork |
 | Six small fixes to sword, vehicles, weapons and items | in the fork |
-| Fewer messages when players share a screen | in the fork |
+| Fewer messages, fewer lights and wider margins on a shared screen | in the fork |
+| No sign of leaning on a teammate's marker | in the fork |
+| System link: what the host refuses, corrections, time limits | in the fork |
 | Map pack list `patch_v3.lvl` | checked, not needed |
 | Check of the disc maps against changes | not needed |
 | Xbox Live ban lists, playlists and messages | not needed |
-| Changes to the network code | not in the fork, mostly not read |
-| Menus, sound, drawing and effects | only counted, not read |
+| The network code for Xbox Live games | not needed |
+| Menus and sound | nothing found that changes the game without Xbox Live |
 
-How it was checked, all on Linux:
+## How it was checked
 
-- The balance and the teleporters were run beside the update's own machine code on the same made-up maps: same values,
-  41 for the balance.
-- The wall test was run beside the update's own machine code on 200,000 random cases: 22,224 blocked, 0 different.
-- The choice of hidden messages gives the same answer as the update's own table for every event.
-- `port/compat/title_update_test.py` tests these parts and four of the small fixes, with the setting on and off. The
-  fixes for a lunge while riding and for moving surfaces were only compiled and compared by reading.
-- No real map has been played with any of it yet.
+A comparison byte for byte can't work, because another compiler builds the port. So the update's own machine code and
+the fork's compiled function ran side by side in one emulator, on Linux. Both got the same random memory and the same
+answers from every function that they call. Then the results, the memory and the calls were compared. With the setting
+off some of the same cases had to differ; that shows that the cases reach the change.
+
+| Part | Random cases | Different with the setting on | Different with it off |
+| --- | --- | --- | --- |
+| Test for walls | 200,000 | 0 | not run; 22,224 were blocked |
+| Melee, leaving a vehicle, drawing a weapon | 1,500 each | 0 | 215 to 781 |
+| Sword lunge | 4,000 | 1, in the last digit of a number | 309 of 1,500 |
+| Lunge while riding | 1,500 | 0 | 618 |
+| Items on moving surfaces | 1,500 | 0 | 73 |
+| The host's five distance checks | 1,500 each | 0 | 549 to 812 |
+| Updates of items | 3,000 | 0 | 823 |
+| Updates of weapons | 3,000 | 0 | 823 |
+| Corrections of positions | 4,500 | 0 | 319 |
+| Handing over the host | 4,000 | 0 | 587 |
+| Player timers on the host | 4,000 | 0 | 194 |
+| Sending a position again | 500 | 0 | does not read the setting |
+| Lights on a shared screen | 1,500 | 0 | 241 |
+
+- The balance and the teleporters were run beside the update's code on the same made-up maps: same values, 41 for the
+  balance. The choice of hidden messages agrees with the update's own table for every event.
+- All default values of the network code were written by both programs and compared. With the setting on, the two time
+  limits below are the only values that change, and both are the update's.
+- `port/compat/title_update_test.py` tests most of these parts with the setting on and off.
+- Only read, not run beside it: the sign of leaning and the margins of the screen.
+
+This way can't show how the parts work together. No real map and no game between two machines has been played with any
+of it, and nobody has compared pictures.
 
 ## Weapon balance
 
@@ -113,6 +139,46 @@ written on the screen (`game_engine_event_present_response`, 0x19e890 on the dis
 
 The messages that name each item a player takes are left out too (0x191ec4 and 0x191fab on the disc).
 
+**Confirmed.** With more than one player on the screen, 1.5 draws only those lights of the map that carry a certain flag
+(`light_should_draw`). It also keeps the wide margins of the screen, 48 and 36, in 480p (progressive), where the disc
+uses narrow ones; this part does not depend on the number of players.
+
+**Confirmed.** `player_perform_action_requests` no longer shows on a player's marker that the player leans left or
+right. Nothing else in the update does it instead.
+
+## The network code
+
+Is this only about Xbox Live? Only in part. 344 network functions have no identical copy in 1.5:
+
+| Folder | Functions | What they are |
+| --- | --- | --- |
+| `src/network/online` | 95 | Xbox Live: signing in, searching for games, ranks, playlists, messages. Left out; their changes were only looked over |
+| `src/network/simulation` | 139 | what the machines of a game tell each other; System link uses it too |
+| the rest of `src/network` | 110 | sessions and connections, for both |
+
+Most of the 249 outside the online folder differ only through the compiler.
+
+**Confirmed**, and in the fork. What System link uses too:
+
+| Change in 1.5 | Value |
+| --- | --- |
+| The host refuses a melee hit, a taken weapon or a touched device of another machine if the two objects are too far apart | more than 2 world units |
+| The same for entering a vehicle and turning one over | more than 4 |
+| How far a player's own position may be off before the host's word moves the player | 2.5 instead of 3; in a vehicle 7.5 instead of 8 |
+| How far a player's machine may move that player at once without the host refusing it | 3 instead of 2; in a vehicle 9 instead of 5 |
+| An item that another machine reports at rest no longer hangs on to what it lay on | |
+| The host sends each player's position again, even if it has not changed | every 5 seconds |
+| A machine that says nothing is dropped | after 4 seconds instead of 10 |
+| Time to join a running game | 30 seconds instead of 60 |
+| A host that leaves waits for machines that do not have the latest list of players yet, and then chooses the next host | up to 5 seconds |
+
+**Likely**: a machine that stands still for more than 4 seconds, for example while it loads, now drops out of a game where
+the disc would have waited. Every machine of a System link game needs the same value of the setting.
+
+**Confirmed**, and left out because only Xbox Live games reach it: the ranks and levels of matchmaking, the end of a
+matchmade game when too many machines fail to join, a preferred host (a flag that only Xbox Live sets), passing on
+voices, and new counters for statistics. The new buffers for sending a saved game change nothing that a player sees.
+
 ## Map packs: patch_v3.lvl
 
 **Confirmed**, read at 0x1a5520, 0x1a5590 and 0x1a5770. For map packs the update reads `patch_v3.lvl` instead of
@@ -147,14 +213,12 @@ registers. [changed_functions.csv](changed_functions.csv) lists them by the disc
   is left is listed above and here.
 - **Confirmed.** `player_configuration_verify` (0x14e7b0) now chooses the player model for multiplayer: 1 and 3 give 3,
   anything else gives 2. The disc does this in three later places, with the same result for valid choices.
-- **Confirmed.** `game_engine_update_player_timers` makes the host mark each player's unit for sending every 5 seconds.
-  It only concerns network games and is not in the fork.
-- **Open.** `player_perform_action_requests` no longer sets two states of the marker above a player in multiplayer.
-  It may do so elsewhere.
 - **Confirmed.** 0x21b4e0 to 0x21b8d0 compare a SHA-1 checksum of the 12 multiplayer maps of the disc.
-- **Open.** The 344 functions of the network code, and menus, sound, drawing, effects and saved games. Their changed
-  functions were counted, and only the ones named above were read.
-- **Open.** A function of the same size can still hold a changed number. Those were compared by a script alone.
+- **Confirmed.** In menus, sound, drawing, effects and saved games, what is left after the compiler's differences is the
+  lobby, playlists and the friends list of Xbox Live, a loading status in the lobby, the disc error screen, newer
+  versions of Microsoft's libraries, and the two changes under "A shared screen".
+- **Confirmed.** Functions of the same size with a changed number: a script listed them and each was read. None changes
+  the game beyond what stands on this page.
 
 ## Blastacular maps
 

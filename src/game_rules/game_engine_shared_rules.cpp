@@ -140,6 +140,9 @@
 #include "layout_checks.h"
 #include "network_session_description.h"
 #include "value_limits.h"
+#include "simulation_entity_table.h"
+#include "simulation_object_state.h"
+#include "title_update.h"
 
 enum
 {
@@ -187,6 +190,9 @@ enum
 enum
 {
 	k_seat_delay_seconds = 2,
+#if GAME_BUILD
+	k_unit_resend_seconds = 5, /* update 1.5: how often the host sends where a player's unit is */
+#endif
 	k_maximum_respawn_seconds = 0x3ff,
 	k_respawn_stagger_ticks = 32,
 	k_last_unstaggered_spawn_tick = 3,
@@ -5058,7 +5064,18 @@ void __stdcall game_engine_update_player_timers(long player_index)
 		--player->spawn_protection_ticks;
 	if (g_current_game->simulation_mode != _simulation_distributed_client && player->unit_index != NONE && game_engine_is_round_active() &&
 		g_game_time_globals->game_time % g_game_time_globals->ticks_per_second == 0)
+#if GAME_BUILD
+	{
 		game_results_add_statistic(player_slot, NONE, _game_statistic_seconds_alive, 1);
+		// Update 1.5: the host also sends where the unit is, even if it has not moved.
+		long identifier = ((s_object_common_datum *)engine_object_get(player->unit_index))->replication_entity_index;
+		if (port_title_update() && identifier != NONE &&
+			g_game_time_globals->game_time % (g_game_time_globals->ticks_per_second * k_unit_resend_seconds) == 0)
+			simulation_entity_resend_fields(identifier, k_object_position_flag);
+	}
+#else
+		game_results_add_statistic(player_slot, NONE, _game_statistic_seconds_alive, 1);
+#endif
 
 	long unit_index = player->unit_index;
 	if (unit_index != NONE)
