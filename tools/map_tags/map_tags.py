@@ -1,0 +1,169 @@
+"""Takes a Halo 2 (Xbox) map file apart into tag files, and puts a changed folder back together as a map.
+
+    python tools/map_tags/map_tags.py unpack lockout.map lockout       write the folder lockout
+    python tools/map_tags/map_tags.py changes lockout                  list what you have changed
+    python tools/map_tags/map_tags.py pack lockout new/lockout.map     write a new map
+
+README.md beside this file says what the folder holds. It holds parts of the game: share your changes, not the folder.
+Python 3.9 or later, and nothing else. Start at unpack and pack.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import struct
+import sys
+
+from map_file import CHECKSUM_AT, HEADER_BYTES, MapError, MapFile, checksum
+from tag_fields import FieldError, TagBytes, read_tag, write_tag
+
+FORMAT = 1
+INDEX = 'map.json'
+# Names that Windows keeps for devices, with any ending
+DEVICES = re.compile(r'(con|prn|aux|nul|com\d|lpt\d)(\.|$)', re.I)
+
+
+def safe_path(tag, taken):
+    """Return the path of a tag's files below tags/, without the ending. The map's names use \\ between folders. A name
+    can have characters that a file cannot, or lead out of the folder."""
+    parts = [re.sub(r'[^\w !#$%&\'()+,.=@\[\]^{}~-]', '_', p, flags=re.A).strip(' .') for p in tag.name.split('\\')]
+    parts = ['_' + p if DEVICES.match(p) else p for p in parts if p] or [f'tag_{tag.slot}']
+    path = 'tags/' + '/'.join(parts) + '.' + re.sub(r'[^\w!+]', '_', tag.group, flags=re.A).strip()
+    if path.lower() in taken:
+        path += f'.{tag.slot}'
+    taken.add(path.lower())
+    return path
+
+
+def unpack(map_path, folder):
+    """Write the folder for a map. Return (number of tags, number of readable tag files)."""
+    data = map_path.read_bytes()
+    found = MapFile(data)
+    if checksum(data[HEADER_BYTES:]) != found.stored_checksum:
+        raise MapError('the checksum is wrong. The file is damaged, or somebody changed it')
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise MapError(f'{folder} already has files in it')
+    taken, tags, pieces, readable = set(), [], [], 0
+    placed = sorted((t for t in found.tags if t.place is not None), key=lambda t: t.place)
+    done = 0
+    for tag in placed:
+        if tag.place < done:
+            raise MapError(f'the tag {tag.name} overlaps the one before it')
+        if tag.place > done:
+            pieces.append({'file': f'rest/{done:08x}.bin', 'size': tag.place - done})
+        path = safe_path(tag, taken)
+        pieces.append({'file': path + '.bin', 'size': tag.size, 'tag': tag.slot})
+        done = tag.place + tag.size
+    if done < len(data):
+        pieces.append({'file': f'rest/{done:08x}.bin', 'size': len(data) - done})
+    at = 0
+    by_slot = {t.slot: t for t in found.tags}
+    for piece in pieces:
+        content = data[at:at + piece['size']]
+        write(folder / piece['file'], content)
+        at += piece['size']
+        if 'tag' in piece:
+            tag = by_slot[piece['tag']]
+            values = read_tag(TagBytes(content, tag.address, found.tags), tag.group)
+            if values is not None:
+                write(folder / (piece['file'].removesuffix('.bin') + '.json'),
+                      as_json({'tag': f'{tag.group}:{tag.name}', 'fields': values}))
+                readable += 1
+    tags = [{'slot': t.slot, 'group': t.group, 'name': t.name} for t in found.tags]
+    write(folder / INDEX, as_json({'format': FORMAT, 'map': map_path.name, 'sha256': hashlib.sha256(data).hexdigest(),
+                                   'pieces': pieces, 'tags': tags}))
+    return len(tags), readable
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+
+
+def as_json(value):
+    return (json.dumps(value, indent=1, ensure_ascii=False) + '\n').encode('utf-8')
+
+
+def rebuild(folder):
+    """Return (the bytes of the map, [(tag, field, old value, new value)], whether the map is the original)."""
+    index = json.loads((folder / INDEX).read_text(encoding='utf-8'))
+    if index.get('format') != FORMAT:
+        raise MapError(f'{folder / INDEX} is from another version of this tool')
+    data = bytearray()
+    for piece in index['pieces']:
+        content = piece_path(folder, piece).read_bytes()
+        if len(content) != piece['size']:
+            raise MapError(f'{piece["file"]} has {len(content)} bytes, not {piece["size"]}. '
+                           'This tool cannot change the length of a tag yet')
+        data += content
+    found = MapFile(bytes(data))
+    by_slot, at, changes = {t.slot: t for t in found.tags}, 0, []
+    for piece in index['pieces']:
+        path = piece_path(folder, piece).with_suffix('.json')
+        if 'tag' in piece and path.exists():
+            tag = by_slot[piece['tag']]
+            content = TagBytes(data[at:at + piece['size']], tag.address, found.tags)
+            try:
+                changed = write_tag(content, tag.group, json.loads(path.read_text(encoding='utf-8'))['fields'])
+            except (FieldError, ValueError, KeyError) as error:
+                raise MapError(f'{path}: {error}') from None
+            data[at:at + piece['size']] = content.data
+            changes += [(f'{tag.group}:{tag.name}', *change) for change in changed]
+        at += piece['size']
+    struct.pack_into('<I', data, CHECKSUM_AT, checksum(bytes(data[HEADER_BYTES:])))
+    return bytes(data), changes, hashlib.sha256(data).hexdigest() == index['sha256']
+
+
+def piece_path(folder, piece):
+    """Return the path of a piece. map.json can come from somebody else, so the path must stay in the folder."""
+    path = folder / piece['file']
+    if folder.resolve() not in path.resolve().parents:
+        raise MapError(f'{piece["file"]} is outside {folder}')
+    return path
+
+
+def pack(folder, map_path):
+    """Write the map of a folder. Return (changes, whether the map is the original)."""
+    if map_path.exists():
+        raise MapError(f'{map_path} already exists. This tool never writes over a map')
+    data, changes, original = rebuild(folder)
+    write(map_path, data)
+    return changes, original
+
+
+def say_changes(changes, original):
+    for tag, field, old, new in changes:
+        print(f'{tag}  {field}: {json.dumps(old)} -> {json.dumps(new)}')
+    if original:
+        print('The same as the original map, byte for byte.')
+    elif not changes:
+        print('A .bin file differs from the original map.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    commands = parser.add_subparsers(dest='command', required=True)
+    one = commands.add_parser('unpack', help='write a folder of tag files')
+    one.add_argument('map', type=pathlib.Path)
+    one.add_argument('folder', type=pathlib.Path)
+    two = commands.add_parser('pack', help='write a new map from the folder')
+    two.add_argument('folder', type=pathlib.Path)
+    two.add_argument('map', type=pathlib.Path)
+    three = commands.add_parser('changes', help='list the changes in the folder')
+    three.add_argument('folder', type=pathlib.Path)
+    args = parser.parse_args()
+    try:
+        if args.command == 'unpack':
+            tags, readable = unpack(args.map, args.folder)
+            print(f'{tags} tags, {readable} of them as readable .json files, in {args.folder}')
+        elif args.command == 'pack':
+            say_changes(*pack(args.folder, args.map))
+        else:
+            say_changes(*rebuild(args.folder)[1:])
+    except (MapError, FieldError, OSError) as error:
+        sys.exit(f'{type(error).__name__ if isinstance(error, OSError) else "Error"}: {error}')
+
+
+if __name__ == '__main__':
+    main()

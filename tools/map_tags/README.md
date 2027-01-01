@@ -1,0 +1,64 @@
+# Take a map apart and put it back together
+
+A Halo 2 map file holds tags: the weapons, vehicles, sounds and other records that the game reads.
+This tool writes them as files from your own copy of the game, and makes a new map from the files you changed.
+It needs Python 3.9 or later and nothing else.
+
+    python tools/map_tags/map_tags.py unpack lockout.map lockout
+    python tools/map_tags/map_tags.py changes lockout
+    python tools/map_tags/map_tags.py pack lockout new/lockout.map
+
+To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
+An unchanged folder gives the same map, byte for byte. The tool never writes over a map.
+Keep a copy of the original map before you put a changed one in the game's `maps` folder.
+
+**Share your changes, not the folder or the map.** Both hold parts of the game.
+
+## What is in the folder
+
+| File | What it is |
+| --- | --- |
+| `tags/…/battle_rifle.weap.json` | the tag as named values. Edit this one |
+| `tags/…/battle_rifle.weap.bin` | the tag's own bytes, including those nobody has named yet |
+| `rest/` | the parts of the map outside its tags, such as streamed pictures, models and sounds |
+| `map.json` | the order of the pieces, and the list of all tags |
+
+Each tag has a `.bin` file. So far only weapons (`weap`) also have a `.json` file.
+`pack` starts from the `.bin` files and writes each value of the `.json` file that differs. A tag file looks like this:
+
+```json
+{
+ "tag": "weap:objects\\weapons\\example",
+ "fields": {
+  "impact_sound": "snd!:sounds\\example",
+  "flags_at_12c": {"can_dual_wield": true},
+  "magazines": [{"initial_rounds": 90, "rounds_loaded_maximum": 30}]
+ }
+}
+```
+
+The names come from the game's source, where [weapon_definition.h](../../include/weapons/weapon_definition.h)
+says what each one does.
+
+## What it cannot do yet
+
+- Add or remove records, such as a second magazine, or change the length of a tag.
+- Move a tag to another map.
+- Show pictures, sounds or models as files that other programs open.
+- Show text identifiers, such as `hand_marker_name`, as words. They are numbers for now.
+
+## How it knows the fields
+
+[make_layouts.py](make_layouts.py) asks Clang where the members of the game's structures are and writes
+[layouts.json](layouts.json). To add a group of tags, name its structures in `GROUPS` there.
+The tests are in [test_map_tags.py](../../tests/test_map_tags.py). They use a made-up map.
+
+## References
+
+| Project | License | What this tool has from it |
+| --- | --- | --- |
+| [halo2-decompiled](https://github.com/kirklandsig/halo2-decompiled) by kirklandsig and contributors | GPL-3.0-or-later | the structures and names of the fields, the map header, the list of tags and the checksum |
+| [Assembly](https://github.com/XboxChaos/Assembly) by XboxChaos and contributors | GPL-3.0 | the place of the list of tag names in the map header (`H2X_Layouts_Core.xml`) |
+
+The weapon fields were also compared with Assembly's weapon definition for Halo 2 (`Plugins/Halo2/weap.xml`, by
+XZodia and Lord Zedd). Nothing was copied from that file.
