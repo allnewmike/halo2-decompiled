@@ -101,6 +101,8 @@ ROW("the folder with your map packs, where the game plays straight from an image
 SETTING("HALO2_PORT_CONTENT", "folder", "")
 ROW("your copy's executable, where it is not `default.xbe` in that folder")
 SETTING("HALO2_PORT_XBE", "file", "")
+ROW("a mod to play with: its `.delta` file, made with the tool in `tools/map_tags`. Your maps stay as they are; the game reads them with the mod's changes. In system link every player needs the same mod")
+SETTING("HALO2_PORT_DELTA", "file", "")
 ROW("the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself")
 SETTING("HALO2_PORT_ROOT", "folder", "")
 ROW("one of the console's drives in a folder of its own: `U` has the profiles and saved games, `Z` the copies of the maps; any other letter goes too")

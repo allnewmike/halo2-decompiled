@@ -17,7 +17,7 @@ import struct
 import sys
 
 from make_pictures import replace_picture
-from map_file import CHECKSUM_AT, HEADER_BYTES, MapError, MapFile, NewRoom, checksum
+from map_file import HEADER_BYTES, MapError, MapFile, NewRoom, checksum, seal
 from pictures import PictureError, pictures_of
 from png_files import PngError, as_png, read_png
 from tag_fields import FieldError, TagBytes, read_tag, write_tag
@@ -26,7 +26,6 @@ from texts import TextError, change_texts, put_texts, tables_of, texts_of
 FORMAT = 1
 INDEX = 'map.json'
 PICTURES = 'pictures'  # the folder for changed pictures, below the map's
-LENGTH_AT = 8  # the length of the file, in its header
 # Names that Windows keeps for devices, with any ending
 DEVICES = re.compile(r'(con|prn|aux|nul|com\d|lpt\d)(\.|$)', re.I)
 
@@ -157,13 +156,10 @@ def rebuild(folder):
             data[at:at + piece['size']] = content.data
             changes += [(f'{tag.group}:{tag.name}', *change) for change in changed]
         at += piece['size']
-    size = len(data)
     room.put_into(data)
     put_texts(data, tables)
     changes += put_pictures(data, found, folder / PICTURES)
-    if len(data) != size:
-        struct.pack_into('<I', data, LENGTH_AT, len(data))
-    struct.pack_into('<I', data, CHECKSUM_AT, checksum(bytes(data[HEADER_BYTES:])))
+    seal(data, found.data)
     return bytes(data), changes, hashlib.sha256(data).hexdigest() == index['sha256']
 
 

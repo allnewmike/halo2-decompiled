@@ -462,6 +462,7 @@ void port_pack_file_fault(const char *path, int e) {}
 void port_work_begin(int work) {}
 void port_work_end(void) {}
 int port_disc_in_image(const char *path) { return 0; }
+#include "test_without_mod.h"
 int port_disc_open(const char *path, struct port_disc_file *file) { abort(); }
 unsigned long port_copy_length(const char *path) { return 0; }
 int port_behind_open(const char *path, int file) { return -1; }

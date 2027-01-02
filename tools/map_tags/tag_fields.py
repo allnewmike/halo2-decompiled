@@ -192,7 +192,9 @@ def _put_list(tag, field, at, old, value, where, changes):
     # A new record starts as a copy of the last one, as some of its bytes have no name yet.
     models = [pair if pair is not None else len(old) - 1 for pair in pairs]
     data = b''.join(bytes(source.data[place + m * size:place + (m + 1) * size]) if old else bytes(size) for m in models)
-    address = tag.room.add(len(data)) if data else 0
+    original, address = address, tag.room.add(len(data)) if data else 0
+    for number, model in enumerate(models if old else ()):
+        tag.room.copied(address + number * size, original + model * size, size)
     records = _copy(tag, data, address)
     for number, item in enumerate(value):
         made = [] if pairs[number] is None or len(value) != len(old) else changes

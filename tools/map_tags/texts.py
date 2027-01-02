@@ -27,6 +27,7 @@ class Table:
         if references_at + 8 * count > len(data) or texts_at + length > len(data):
             raise TextError(f'the {LANGUAGES[language]} texts do not fit into the file')
         self.references = [list(struct.unpack_from('<Ii', data, references_at + 8 * i)) for i in range(count)]
+        self.copies = [(references_at, 8 * count), (texts_at, length)]  # the places of both in the original map
         self.texts, self.changed = bytearray(data[texts_at:texts_at + length]), False
 
     def text(self, number):
@@ -41,7 +42,7 @@ class Table:
         self.changed = True
 
     def put(self, data):
-        """Add the table to the end of the map. The game reads whole sectors."""
+        """Add the table to the end of the map. The game reads whole sectors. Return the copies, as NewRoom.copies."""
         places = []
         for part in (b''.join(struct.pack('<Ii', *r) for r in self.references), bytes(self.texts)):
             data += bytes(-len(data) % SECTOR)
@@ -49,6 +50,7 @@ class Table:
             data += part
         data += bytes(-len(data) % SECTOR)
         struct.pack_into('<4I', data, self.at + 8, len(self.references), len(self.texts), *places)
+        return [(place, original, size) for place, (original, size) in zip(places, self.copies)]
 
 
 def tables_of(data, found):
@@ -108,6 +110,5 @@ def change_texts(data, found, tables, tag, wanted):
 
 
 def put_texts(data, tables):
-    for table in tables:
-        if table.changed:
-            table.put(data)
+    """Put the changed tables into the map. Return the copies of original bytes in them, as NewRoom.copies."""
+    return [copy for table in tables if table.changed for copy in table.put(data)]
