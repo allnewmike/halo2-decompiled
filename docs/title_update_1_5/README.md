@@ -64,9 +64,10 @@ off some of the same cases had to differ; that shows that the cases reach the ch
 - `port/compat/title_update_test.py` tests most of these parts with the setting on and off.
 - Only read, not run beside it: the sign of leaning and the margins of the screen.
 
-The balance was also run on two real maps, Lockout from the disc and Terminal (`triplicate`) from a map pack, with the
-update's own code and with the fork's. Both left all of a map's tags in memory the same, byte for byte, with the same 38
-values changed. Neither map has a teleporter that the update moves.
+The balance and the teleporters were also run on three real maps, Lockout and Beaver Creek from the disc and Terminal
+(`triplicate`) from a map pack, with the update's own code and with the fork's. Both left all of a map's tags in memory
+the same, byte for byte, with the same 38 values of the balance changed. In Beaver Creek the two teleporter exits moved
+too; the other two maps have none that the update moves.
 
 This way can't show how the parts work together. No match on a real map and no game between two machines has
 been played with any of it, and nobody has compared pictures.
@@ -155,8 +156,8 @@ The messages that name each item a player takes are left out too (0x191ec4 and 0
 (`light_should_draw`). It also keeps the wide margins of the screen, 48 and 36, in 480p (progressive), where the disc
 uses narrow ones; this part does not depend on the number of players.
 
-**Confirmed** in two maps: 2 of 58 lights in Lockout and 2 of 55 in Terminal carry the flag, and both are the
-flashlight. So on a shared screen
+**Confirmed** in three maps: 2 of 58 lights in Lockout, 2 of 56 in Beaver Creek and 2 of 55 in Terminal carry the flag,
+and both are the flashlight. So on a shared screen
 the light of muzzle flashes, plasma and explosions no longer falls on the surroundings.
 
 **Confirmed.** `player_perform_action_requests` no longer shows on a player's marker that the player leans left or
