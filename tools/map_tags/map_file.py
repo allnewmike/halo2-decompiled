@@ -47,7 +47,7 @@ def checksum(data):
 
 
 class MapFile:
-    """The bytes of a map file (data) and the tags in it (tags)."""
+    """The bytes of a map file (data), the tags in it (tags) and its words (words: {number in a tag: word})."""
 
     def __init__(self, data):
         self.data = data
@@ -64,12 +64,13 @@ class MapFile:
             raise MapError('the blocks of tags do not fit into the file')
         self.stored_checksum = struct.unpack_from('<I', data, CHECKSUM_AT)[0]
         self.tags = self._read_tags()
+        self.words = self._read_words()
 
     def _text(self, start, end):
         return self.data[start:end].split(b'\0')[0].decode('latin-1')
 
     def place_of(self, address, size):
-        """Return where SIZE bytes at ADDRESS in the game's memory stand in the file, or None if the blocks lack them."""
+        """Return where SIZE bytes at ADDRESS in the game's memory stand in the file, or None if they are not there."""
         offset, second_at = address - TAG_MEMORY, self.memory - self.second
         if offset < 0 or size < 0:
             return None
@@ -99,6 +100,20 @@ class MapFile:
             end = self.data.find(b'\0', names_at + start, names_at + length) if 0 <= start < length else -1
             names.append(self.data[names_at + start:end].decode('latin-1') if end >= 0 else '')
         return names
+
+    def _read_words(self):
+        """Return the map's words, such as names of markers and messages. Tags refer to a word by a number: the place
+        in this map's list, with the word's length in the highest byte."""
+        count, length, places_at, texts_at = struct.unpack_from('<4I', self.data, 0x164)
+        if places_at + 4 * count > len(self.data) or texts_at + length > len(self.data) or count > 0xffff:
+            raise MapError('the list of words does not fit into the file')
+        words = {}
+        for index, start in enumerate(struct.unpack_from(f'<{count}i', self.data, places_at)):
+            end = self.data.find(b'\0', texts_at + start, texts_at + length) if 0 <= start < length else -1
+            if 0 <= end - texts_at - start <= 0xff:
+                word = self.data[texts_at + start:end].decode('latin-1')
+                words[len(word) << 24 | index] = word
+        return words
 
     def _read_tags(self):
         at = self.place_of(TAG_MEMORY, TAGS_HEADER.size)

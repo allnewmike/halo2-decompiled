@@ -65,7 +65,7 @@ def unpack(map_path, folder):
         at += piece['size']
         if 'tag' in piece:
             tag = by_slot[piece['tag']]
-            values = read_tag(TagBytes(content, tag.address, found.tags, found.bytes_at), tag.group)
+            values = read_tag(TagBytes(content, tag.address, found.tags, found.words, found.bytes_at), tag.group)
             if values is not None:
                 write(folder / (piece['file'].removesuffix('.bin') + '.json'),
                       as_json({'tag': f'{tag.group}:{tag.name}', 'fields': values}))
@@ -104,7 +104,7 @@ def rebuild(folder):
         path = piece_path(folder, piece).with_suffix('.json')
         if 'tag' in piece and path.exists():
             tag = by_slot[piece['tag']]
-            content = TagBytes(data[at:at + piece['size']], tag.address, found.tags, found.bytes_at)
+            content = TagBytes(data[at:at + piece['size']], tag.address, found.tags, found.words, found.bytes_at)
             try:
                 changed = write_tag(content, tag.group, json.loads(path.read_text(encoding='utf-8'))['fields'])
             except (FieldError, ValueError, KeyError) as error:

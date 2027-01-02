@@ -31,6 +31,7 @@ def made_map(names=('objects\\gun', 'sounds\\bang', 'level')):
     struct.pack_into('<I', gun, 0x12c, 1 << 22 | 1)  # can_dual_wield and a switch without a name
     struct.pack_into('<4sI', gun, 0xfc, b'!dns', 0xe1750001)  # impact_sound
     struct.pack_into('<f', gun, 0x4, 0.1)
+    struct.pack_into('<Ii', gun, 0xcc, 10 << 24 | 2, -1)  # pickup_prompt and swap_prompt
     struct.pack_into('<iI', gun, 0x2c0, 1, BASE + GUN_AT + WEAPON)
     struct.pack_into('<h', gun, WEAPON + ROUNDS, 36)
     block = bytearray(FIRST + SECOND)
@@ -54,6 +55,10 @@ def made_map(names=('objects\\gun', 'sounds\\bang', 'level')):
     data[0x7fc:0x800] = b'toof'
     data[0x800:0x800 + len(text)] = text
     struct.pack_into(f'<{len(names)}i', data, 0xa00, *places)
+    words = (b'', b'right_hand', b'gun_pickup')
+    struct.pack_into('<4I', data, 0x164, len(words), 0x40, 0xb00, 0xb40)
+    data[0xb40:0xb40 + 22] = b'\0'.join(words)
+    struct.pack_into('<3i', data, 0xb00, 0, 1, 12)
     data[PLACE:] = block
     struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
     return bytes(data)
@@ -126,6 +131,15 @@ def test_a_value_that_cannot_be_written_stops_the_build(folder, tmp_path, change
     with pytest.raises(map_tags.MapError, match=words):
         map_tags.pack(folder, tmp_path / 'new.map')
     assert not (tmp_path / 'new.map').exists()
+
+
+def test_words_read_as_words(folder, tmp_path):
+    fields = json.loads((folder / (GUN + '.json')).read_text())['fields']
+    assert (fields['pickup_prompt'], fields['swap_prompt'], fields['hand_marker_name']) == ('gun_pickup', None, '')
+    edit(folder, lambda f: f.update(swap_prompt='right_hand', pickup_prompt=None))
+    map_tags.pack(folder, tmp_path / 'new.map')
+    new = (tmp_path / 'new.map').read_bytes()
+    assert struct.unpack_from('<2I', new, PLACE + GUN_AT + 0xcc) == (0xffffffff, 10 << 24 | 1)
 
 
 def test_tags_can_share_records(tmp_path):

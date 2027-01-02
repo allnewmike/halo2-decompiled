@@ -23,7 +23,21 @@ Keep a copy of the original map before you put a changed one in the game's `maps
 | `rest/` | the parts of the map outside its tags, such as streamed pictures, models and sounds |
 | `map.json` | the order of the pieces, and the list of all tags |
 
-Each tag has a `.bin` file. So far only weapons (`weap`) also have a `.json` file.
+Each tag has a `.bin` file. These kinds of tag also have a `.json` file:
+
+| Ending | What it describes |
+| --- | --- |
+| `.weap` | weapons: ammunition, rate of fire, spread |
+| `.proj` | projectiles: speed, range, fuse, what they do on impact |
+| `.jpt!` | damage: amount, radius, how it shakes the camera |
+| `.vehi` | vehicles: speed, gears, seats, wheels |
+| `.bipd` | bodies of players and characters: jump, camera height, size, flinching |
+| `.hlmt` | models: health, shields, what can break, and which shape, skeleton and animations they use |
+| `.char` | computer-controlled characters: health, senses, aim, grenades, boarding |
+| `.styl` | fighting styles of those characters |
+| `.eqip` | pickups such as grenades and powerups |
+| `.itmc` | what a pickup spot in a level gives, and how often |
+
 `pack` starts from the `.bin` files and writes each value of the `.json` file that differs. A tag file looks like this:
 
 ```json
@@ -37,8 +51,8 @@ Each tag has a `.bin` file. So far only weapons (`weap`) also have a `.json` fil
 }
 ```
 
-The names come from the game's source, where [weapon_definition.h](../../include/weapons/weapon_definition.h)
-says what each one does.
+The names come from the game's source, where for example
+[weapon_definition.h](../../include/weapons/weapon_definition.h) says what each one does.
 
 Tags with equal records can share one copy in the map. `changes` and `pack` name the other tags that a change reaches.
 Records that belong to another tag can be read but not changed.
@@ -48,7 +62,8 @@ Records that belong to another tag can be read but not changed.
 - Add or remove records, such as a second magazine, or change the length of a tag.
 - Move a tag to another map.
 - Show pictures, sounds or models as files that other programs open.
-- Show text identifiers, such as `hand_marker_name`, as words. They are numbers for now.
+- Use a word, such as the name of a marker, that the map does not have yet.
+- Read every list. One that nobody has described yet reads as `3 records that this tool cannot read yet`.
 
 ## How it knows the fields
 
@@ -63,5 +78,5 @@ The tests are in [test_map_tags.py](../../tests/test_map_tags.py). They use a ma
 | [halo2-decompiled](https://github.com/kirklandsig/halo2-decompiled) by kirklandsig and contributors | GPL-3.0-or-later | the structures and names of the fields, the map header, the list of tags and the checksum |
 | [Assembly](https://github.com/XboxChaos/Assembly) by XboxChaos and contributors | GPL-3.0 | the place of the list of tag names in the map header (`H2X_Layouts_Core.xml`) |
 
-The weapon fields were also compared with Assembly's weapon definition for Halo 2 (`Plugins/Halo2/weap.xml`, by
-XZodia and Lord Zedd). Nothing was copied from that file.
+The fields were also compared with Assembly's definitions of the same tags (`Plugins/Halo2`, by XZodia, Lord Zedd,
+Iron_Forge and others). Nothing was copied from those files.
