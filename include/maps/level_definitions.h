@@ -55,6 +55,15 @@ CHECK_OFFSET(s_multiplayer_level_entry, map_path, 0xb4c);
 CHECK_OFFSET(s_multiplayer_level_entry, display_order, 0xc4c);
 CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
 
+/* The entries that a map's own scenario has for the level lists. A multiplayer map has one, with the map's ID. */
+struct s_scenario_level_data
+{
+	byte unknown00[0x10];
+	long multiplayer_level_count;
+	s_multiplayer_level_entry *multiplayer_levels;
+};
+CHECK_OFFSET(s_scenario_level_data, multiplayer_levels, 0x14);
+
 /* One map in a catalog or menu list. The custom game menu shows downloaded maps if a signed-in profile
    with a file index records a recognized map ID at least as high as the last main campaign map ID as its
    furthest level on any difficulty. An empty campaign also unlocks downloaded maps. */

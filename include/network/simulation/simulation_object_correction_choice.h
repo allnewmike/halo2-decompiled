@@ -33,7 +33,8 @@ union point3f;
    vehicles). For _motion_from_host and accepted player updates, small errors select steering for units and crates.
    Other moves are immediate, with one exception. Every machine except a client of a distributed game tests
    a biped's first shape if it is a capsule. The test subtracts the contact margin and 0.001 world units
-   from the radius, keeping at least the contact margin. Contact at the new position selects steering. */
+   from the radius, keeping at least the contact margin. Contact at the new position selects steering.
+   With the setting for update 1.5 the limits are 2.5 (7.5 for vehicles) and 3 (9 for vehicles) world units. */
 long __stdcall simulation_object_choose_correction(long object_index, long motion_source, point3f const *position);
 
 #endif

@@ -30,6 +30,8 @@
 #include "game_loop.h"
 #include "object_script_values.h"
 #include "port_differences.h"
+#include "title_update.h"
+#include "simulation_entity_create.h"
 
 enum
 {
@@ -39,6 +41,21 @@ enum
 
 #define k_entity_deletion_priority 0.85f
 #define ENTRY_INDEX(identifier) ((identifier) & k_entity_index_mask)
+
+#if GAME_BUILD
+/* For each slot of the entity table, the fields that the host sends at the next flush even if they have not changed.
+   Update 1.5 keeps them in the entry itself. Here they stand apart, so that the entry keeps its size. */
+static dword g_resent_fields[k_entity_slot_count];
+
+void __fastcall simulation_entity_resend_fields(long identifier, dword mask)
+{
+	simulation_entity_mark_changed(identifier, mask);
+	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
+	if (world->role == _world_distributed_authority &&
+		world->distribution->entity_store.slot_table->slots[ENTRY_INDEX(identifier)].is_locally_owned)
+		g_resent_fields[ENTRY_INDEX(identifier)] |= mask;
+}
+#endif
 
 // Clears the world's replicated state before the game restarts. Distributed games clear entities,
 // pending events and actors. A synchronous client clears its queue of tick updates.
@@ -76,10 +93,18 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 			{
 				c_simulation_entity_definition *definition = table->definitions->definitions[entry->entity_type];
 				long mask = entry->dirty_fields;
+#if GAME_BUILD
+				if (definition->collect_state_changes(entry, &mask, entry->state_size, entry->state) &&
+					(mask |= g_resent_fields[i]) != 0)
+#else
 				if (definition->collect_state_changes(entry, &mask, entry->state_size, entry->state) && mask)
+#endif
 					replication_table_mark(table->slot_table, entry->identifier, mask);
 			}
 			entry->dirty_fields = 0;
+#if GAME_BUILD
+			g_resent_fields[i] = 0;
+#endif
 		}
 	}
 }
@@ -217,6 +242,9 @@ void c_simulation_entity_database::fill_entry(dword identifier, long entity_type
 	entry->has_game_entity = 0;
 	entry->object_index = NONE;
 	entry->dirty_fields = 0;
+#if GAME_BUILD
+	g_resent_fields[ENTRY_INDEX(identifier)] = 0;
+#endif
 	entry->deletion_hold_count = 0;
 	entry->creation_data_size = creation_size;
 	entry->creation_data = (void *)creation_address;
@@ -681,6 +709,9 @@ void c_simulation_entity_database::remove_from_game(dword identifier)
 		definitions->definitions[entry->entity_type]->remove_from_game(entry);
 		entry->has_game_entity = 0;
 		entry->dirty_fields = 0;
+#if GAME_BUILD
+		g_resent_fields[ENTRY_INDEX(identifier)] = 0;
+#endif
 	}
 }
 

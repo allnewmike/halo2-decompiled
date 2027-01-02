@@ -24,13 +24,7 @@ enum
 {
 	k_hill_count = 8,
 	k_initial_hill_index = 0,
-	k_hill_last_marker_type = 18,
-	_hill_event_opening = 0,
-	_hill_event_controlled = 1,
-	_hill_event_contested = 2,
-	_hill_event_moved = 4,
-	_hill_event_team_controlled = 5,
-	_hill_event_team_contested = 6
+	k_hill_last_marker_type = 18
 };
 
 // The King of the Hill state, the same record as s_hill_state in hill_and_territories.cpp.

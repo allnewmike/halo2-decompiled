@@ -182,6 +182,10 @@ GROUP("The campaign on one screen", "runtime")
 ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. In tests that kept some or all of them from harm, four have played the seventh to the tenth level, each to its end")
 SETTING("HALO2_PORT_CAMPAIGN_PLAYERS", "2|3|4", "2")
 
+GROUP("The game's last update", "runtime")
+ROW("Experimental: `1`: the game is played with changes of its last update, 1.5: in multiplayer maps the balance of the weapons and four moved teleporter ends, no taking of items through walls, fewer messages and lights on a shared screen, small fixes to the sword, vehicles and items, and the limits of network games: for example, a machine that says nothing for 4 seconds is dropped. The maps' files stay as they are. In a system link game every machine needs the same value. `0`: as on the disc")
+SETTING("HALO2_PORT_TITLE_UPDATE", "0|1", "0")
+
 GROUP("The log", "runtime")
 ROW("`0`: no log on Linux, and no message windows on either system")
 SETTING("HALO2_PORT_LOG", "0|1", "1")

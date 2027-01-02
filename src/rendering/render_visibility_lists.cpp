@@ -80,6 +80,11 @@
 #include "decal_render_state.h"
 #include "animation_graph_lookups.h"
 #include "port_differences.h"
+#include "title_update.h"
+
+#if GAME_BUILD
+extern byte g_render_split_screen_active;
+#endif
 
 #define k_decal_vertex_size_shift 4  // Each s_decal_quad_vertex occupies 16 bytes.
 
@@ -1034,6 +1039,10 @@ bool light_should_draw(long index, s_light_shape *shape)
 			visible = visible_when_view_mode_disallows_light;
 		*result_reference &= visible;
 		*result_reference &= true;
+#if GAME_BUILD
+		if (port_title_update() && g_render_split_screen_active)
+			*result_reference &= (definition->flags & k_light_in_split_screen_flag) != 0;
+#endif
 		*result_reference &= light->location.cluster_index != NONE ||
 			((definition->flags & k_light_in_first_person_flag) && (definition->flags & k_light_follows_camera_flag));
 	}

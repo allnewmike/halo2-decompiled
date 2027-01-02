@@ -38,13 +38,6 @@ enum
 	_statistic_juggernaut_control_time = 0x28
 };
 
-enum e_juggernaut_event
-{
-	_juggernaut_event_started = 0,
-	_juggernaut_event_new_juggernaut = 1,
-	_juggernaut_event_killed = 2
-};
-
 enum e_juggernaut_speed
 {
 	_juggernaut_speed_slow = 0,

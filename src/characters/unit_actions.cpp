@@ -137,6 +137,7 @@
 #include "view_projection_and_weather.h"
 #include "object_velocity_change.h"
 #include "port_differences.h"
+#include "title_update.h"
 
 // Which of several melee, perch or revival animations a request asks for.
 enum
@@ -1447,6 +1448,11 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 				unit_set_first_person_state(unit_index, draw_state);
 			}
 			unit_zoom_cancel(unit_index, false);
+#if GAME_BUILD
+			// Update 1.5 makes a newly drawn weapon find its own target.
+			if (port_title_update())
+				unit_aim_target_clear(&unit->aim_target);
+#endif
 
 			// An immediate draw or a primary draw with the other hand selected skips the body animation.
 			if (immediate || other_hand_selected && primary)
@@ -2301,6 +2307,11 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 
 	if ((TEST_FIELD_BIT((current->state_flags >> _unit_ride_blocks_actions_bit) & 1)) || TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_throw_grenade)))
 		can_melee = false;
+#if GAME_BUILD
+	// Update 1.5 allows no melee while the unit climbs out of a vehicle.
+	if (title_update_changes_multiplayer() && UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_vehicle_exit))
+		can_melee = false;
+#endif
 	if (!(TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_melee_attack)) &&
 		(actions->melee_next_attack_ticks == NONE || actions->melee_elapsed_ticks < actions->melee_next_attack_ticks)) && can_melee)
 	{
@@ -2840,6 +2851,11 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
 	long action_name;
 	long mode_name;
 
+#if GAME_BUILD
+	// Update 1.5 ends the action if the unit is no longer in a seat.
+	if (title_update_changes_multiplayer() && (unit->parent_index == NONE || unit->parent_seat_index == NONE))
+		return false;
+#endif
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 	if (action_name != _animation_exit)
 		unit_action_start_dismount(unit_index);

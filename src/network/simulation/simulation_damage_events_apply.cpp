@@ -28,6 +28,7 @@
 #include "unit_object_type.h"
 #include "breakable_surface_groups.h"
 #include "simulation_entity_object.h"
+#include "title_update.h"
 #include "simulation_entity_create.h"
 #include "bipeds.h"
 #include "object_queries.h"
@@ -200,7 +201,11 @@ bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *
 		s_object_common_datum *attacker = OBJECT_DATUM_AT(attacker_index);
 		if (attacker->object_type == _object_kind_biped && !TEST_FIELD_BIT(attacker->body_depleted) &&
 			(target_index != NONE || breakable_slot != NONE) &&
-			cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
+			cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index)
+#if GAME_BUILD
+			&& !(target_index != NONE && title_update_is_out_of_reach(attacker_index, target_index, k_updated_touch_reach))
+#endif
+			)
 		{
 			s_unit_melee_hit hit;
 			hit.object_index = target_index;

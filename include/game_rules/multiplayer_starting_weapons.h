@@ -84,7 +84,7 @@ struct s_multiplayer_globals_data
 	byte unknown40[0x68 - 0x40];
 	long weapon_count;
 	s_tag_reference *weapons;
-	byte unknown70[4];
+	long vehicle_reference_count;
 	s_multiplayer_vehicle_references *vehicle_references;  /* vehicle choices for map placements */
 	byte unknown78[4];
 	s_tag_reference *paired_pickups;  /* the two grenade pickups share one game option */

@@ -86,6 +86,8 @@ put your value after the `=` and start the game again.
 | `HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL`, `HALO2_PORT_TILT_AIM_INVERT_VERTICAL` | `1`: left and right are swapped; the same for up and down. The look inversion in the game's menu does not count here | `0` |
 | **The campaign on one screen (`runtime/`)** | | |
 | `HALO2_PORT_CAMPAIGN_PLAYERS` | Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. In tests that kept some or all of them from harm, four have played the seventh to the tenth level, each to its end | `2` |
+| **The game's last update (`runtime/`)** | | |
+| `HALO2_PORT_TITLE_UPDATE` | Experimental: `1`: the game is played with changes of its last update, 1.5: in multiplayer maps the balance of the weapons and four moved teleporter ends, no taking of items through walls, fewer messages and lights on a shared screen, small fixes to the sword, vehicles and items, and the limits of network games: for example, a machine that says nothing for 4 seconds is dropped. The maps' files stay as they are. In a system link game every machine needs the same value. `0`: as on the disc | `0` |
 | **The log (`runtime/`)** | | |
 | `HALO2_PORT_LOG` | `0`: no log on Linux, and no message windows on either system | `1` |
 | `HALO2_PORT_LOG_MB` | how long the log may get, 1 to 2000 MB (`0`: no limit); past it the middle is left out | `8` |

@@ -34,6 +34,7 @@
 #include "game_event_sounds.h"
 #include "hud_message_display.h"
 #include "port_differences.h"
+#include "title_update.h"
 
 enum
 {
@@ -561,6 +562,13 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
 		(*event_reference)->type == _game_event_group_general && event->subtype == _match_event_game_over))
 	{
+#if GAME_BUILD
+		if (title_update_hides_event_text(event, response->audience == _audience_cause_team || response->audience == _audience_effect_team))
+		{
+			game_engine_event_play_sound(response, event);
+			return;
+		}
+#endif
 		// Plural responses also format a second form so the HUD can pick one for the count.
 		if (response->message_string_id != NONE && response->message_string_id != 0)
 		{

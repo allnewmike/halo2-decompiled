@@ -121,6 +121,7 @@
 #include "weapon_definition.h"
 #include "frame_storage.h"
 #include "curve_tables.h"
+#include "title_update.h"
 
 enum
 {
@@ -2182,7 +2183,12 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 
 	// Ask the multiplayer marker to show the lean direction. Distributed clients ignore the request.
+#if GAME_BUILD
+	// Update 1.5 no longer shows it.
+	if (g_current_game->game_mode == _game_mode_multiplayer && !port_title_update())
+#else
 	if (g_current_game->game_mode == _game_mode_multiplayer)
+#endif
 	{
 		if (action->buttons & k_lean_left_button)
 			player_marker_set_activity(player_index, k_marker_activity_lean_left);

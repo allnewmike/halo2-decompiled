@@ -18,6 +18,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "campaign_players.h"
+#include "title_update.h"
 #include "split_screen_detail.h"
 #include "game_notes.h"
 
@@ -684,6 +685,17 @@ static void test_region_and_logon()
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
 }
 
+/* Tests that HALO2_PORT_TITLE_UPDATE turns the values of update 1.5 on, and that they are off by default. */
+static void test_title_update()
+{
+	TEST_CHECK("port_title_update", "the maps keep the disc's values by default", !port_title_update());
+	setenv("HALO2_PORT_TITLE_UPDATE", "1", 1);
+	TEST_CHECK("port_title_update", "HALO2_PORT_TITLE_UPDATE=1 turns the values of update 1.5 on", port_title_update() == 1);
+	setenv("HALO2_PORT_TITLE_UPDATE", "2", 1);
+	TEST_CHECK("port_title_update", "an unknown number leaves them off", !port_title_update());
+	setenv("HALO2_PORT_TITLE_UPDATE", "", 1);
+}
+
 /* Tests the default campaign player limit and how HALO2_PORT_CAMPAIGN_PLAYERS overrides it. */
 static void test_campaign_players()
 {
@@ -956,6 +968,7 @@ int main()
 	test_video();
 	test_region_and_logon();
 	test_campaign_players();
+	test_title_update();
 	test_split_screen_detail();
 	test_game_notes();
 	test_launch_data();

@@ -28,6 +28,15 @@ bool __fastcall item_is_held_in_hand(long item_index);
    bombs and balls stand there, and the test for items that fell out of the level uses it too. */
 void __fastcall item_get_position_or_carrier_head(long item_index, point3f *position);
 
+#if GAME_BUILD
+/* Writes a point just above the surface on which a resting item lies, at its ground marker. For any other item, and for
+   one without that marker, it writes the item's world position. */
+void __fastcall item_get_point_above_ground(long item_index, point3f *position);
+
+/* Makes the item forget the surface or object that it rests on. */
+void __fastcall item_clear_support(long item_index);
+#endif
+
 /* Returns true and writes the first active item with a running countdown. On failure leaves the index alone. */
 bool __stdcall items_find_detonating(long *item_index);
 

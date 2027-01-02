@@ -19,18 +19,6 @@ enum
 	k_sixty_points_left = 60
 };
 
-/* The events that announce how many points are left to win. They are subtypes in the event group
-   _game_event_group_general (game_engine_events.h). */
-enum e_score_warning_event
-{
-	_score_warning_sixty = 7,
-	_score_warning_team_sixty = 8,
-	_score_warning_thirty = 9,
-	_score_warning_team_thirty = 10,
-	_score_warning_ten = 0x2f,
-	_score_warning_team_ten = 0x30
-};
-
 // Both functions take a pointer to the caller's s_player_iterator cast to long *.
 // The pool cursor starts just after the player pointer.
 

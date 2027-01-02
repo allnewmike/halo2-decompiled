@@ -42,6 +42,7 @@
 #include "physlib_multisphere_query.h"
 #include "value_limits.h"
 #include "port_differences.h"
+#include "title_update.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -77,6 +78,7 @@ enum
 #define k_lunge_min_residual_speed 0.75
 #define k_lunge_max_residual_speed 3.5
 #define k_lunge_braking_fraction 0.25f
+#define k_updated_lunge_end_distance 5.0f /* update 1.5 ends a lunge when its target is farther away than this */
 #define k_lunge_speed 8.0f
 #define k_fast_lunge_speed 12.0f
 #define k_lunge_step_fraction 0.375f
@@ -466,6 +468,10 @@ void biped_lunge_step(
 	// ticks_left also tells the melee action when to start the strike. Request the end of
 	// lunge physics when the estimate expires, braking finishes or the grace period runs out.
 	state->elapsed_ticks++;
+#if GAME_BUILD
+	if (port_title_update() && target_distance > k_updated_lunge_end_distance)
+		finished = true;
+#endif
 	if (!finished && state->ticks_left > 0 && state->elapsed_ticks < state->duration_ticks + k_lunge_timeout_grace_ticks)
 		output->flags &= ~k_move_end_mode;
 	else

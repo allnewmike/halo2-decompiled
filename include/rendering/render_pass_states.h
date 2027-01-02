@@ -56,6 +56,7 @@ enum
 	k_light_without_object_shadows_flag = 0x20000,
 	k_light_follows_camera_flag = 0x40000,  /* counts only together with k_light_in_first_person_flag */
 	k_light_texture_is_screen_copy_flag = 0x80000,
+	k_light_in_split_screen_flag = 0x200000,  /* update 1.5 draws only these lights when players share the screen */
 	/* The light still fades with distance. It skips the usual fades for duplicate lights and excess lights.
 	   Outside cutscenes, if the list exceeds the limit, ranking still sets new weapon lights outside the
 	   reserved slots to zero strength. */
