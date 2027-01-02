@@ -2,7 +2,7 @@
 
 Delta Works is going to be two things: a tool to edit Halo 2, and a runtime that plays what you made. It is a fork of
 the [Halo 2 decompilation](https://github.com/kirklandsig/halo2-decompiled), which turned the original Xbox game back
-into source code that runs on today's systems.
+into source code.
 
 **There are no modding features here yet.** This page describes the plan.
 
@@ -18,6 +18,8 @@ files on the disc. Delta Works is meant to open them up:
 
 The tool and the runtime need the same groundwork: to work out and write down how each kind of tag is built. The first
 goal is to change how the existing maps play. Scripts are planned for multiplayer only for now.
+
+**Delta Works is for Windows and Linux only.** That goes for the tool and the runtime.
 
 ## Where it fits
 
