@@ -10,6 +10,8 @@ To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
 
     python tools/map_tags/project.py setup maps work
     python tools/map_tags/project.py new work big_guns
+    python tools/map_tags/project.py list work big_guns rifle
+    python tools/map_tags/project.py edit work big_guns battle_rifle.weapon
     python tools/map_tags/project.py changes work big_guns
     python tools/map_tags/project.py reset work big_guns battle_rifle.weapon
     python tools/map_tags/project.py build work big_guns
@@ -20,9 +22,11 @@ To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
 | --- | --- |
 | `tags/` | the default of every tag that this tool can read. Read-only |
 | `data/` | the default pictures as PNG files. Read-only |
-| `mods/big_guns/tags/` | the mod's own copy of the tags. Edit these |
-| `mods/big_guns/data/` | the pictures that the mod changes. Copy them here from `data/` |
+| `mods/big_guns/` | the tags and pictures that the mod changes, in the same folders. Edit these |
 | `builds/big_guns/` | the new maps |
+
+A mod holds only its own copies. `edit` puts one there, `reset` deletes it again, and `list` shows all tags and which
+of them the mod has. Everything else keeps its default.
 
 The folders below `tags/` are the game's own, and the endings are those of Halo 2's editing kit, such as
 `tags/objects/weapons/rifle/battle_rifle/battle_rifle.weapon.json`.

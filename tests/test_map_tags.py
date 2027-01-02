@@ -240,6 +240,7 @@ def work(tmp_path):
     (tmp_path / 'maps/two.map').write_bytes(data)
     project.setup(tmp_path / 'maps', tmp_path / 'work')
     project.new(tmp_path / 'work', 'mine')
+    project.edit(tmp_path / 'work', 'mine', ['gun.weapon'])
     return tmp_path / 'work'
 
 
@@ -298,9 +299,12 @@ def test_reset_gives_the_default_again(work):
     project.changes(work, 'mine', lines.append)
     assert lines == [f'{WEAPON_FILE}  (in one, two)', '    magazines[0].rounds_loaded_maximum: 36 -> 72']
     project.reset(work, 'mine', ['gun.weapon'])
-    assert (work / 'mods/mine' / WEAPON_FILE).read_bytes() == (work / WEAPON_FILE).read_bytes()
-    with pytest.raises(map_file.MapError, match='no tag or changed picture'):
-        project.reset(work, 'mine', ['pistol.weapon'])
+    assert not (work / 'mods/mine' / WEAPON_FILE).exists()
+    lines.clear()
+    project.show(work, 'mine', 'gun', lines.append)
+    assert lines == ['default  tags/objects/gun.weapon']
+    with pytest.raises(map_file.MapError, match='no such tag'):
+        project.edit(work, 'mine', ['pistol.weapon'])
 
 
 def test_setup_again_keeps_the_mods(work):

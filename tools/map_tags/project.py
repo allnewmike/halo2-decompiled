@@ -1,9 +1,11 @@
 """Sets up one folder with the tags of all your maps, and makes mods from it.
 
     python tools/map_tags/project.py setup maps work              read every map once and write work/tags and work/data
-    python tools/map_tags/project.py new work big_guns            start a mod: a copy of the tags to edit
+    python tools/map_tags/project.py new work big_guns            start a mod. It holds only what it changes
+    python tools/map_tags/project.py list work big_guns rifle     list the tags and pictures with this text in the path
+    python tools/map_tags/project.py edit work big_guns battle_rifle.weapon     put a copy of a tag into the mod
     python tools/map_tags/project.py changes work big_guns        list what the mod changes
-    python tools/map_tags/project.py reset work big_guns battle_rifle.weapon    give a tag its default values again
+    python tools/map_tags/project.py reset work big_guns battle_rifle.weapon    drop the mod's copy, so the default counts
     python tools/map_tags/project.py build work big_guns          write the maps with the changes to work/builds/big_guns
 
 Each map holds its own copy of the tags it uses, such as the battle rifle's. The folder has such a tag once, and build
@@ -189,12 +191,10 @@ def update_mods(project, tags):
     """Give every mod the new reference tags and keep its changes, before setup writes the new reference."""
     for mod in sorted((project / 'mods').glob('*/')):
         for path, entry in tags.items():
-            default, mine = project / path, mod / path
-            content = entry['content']
-            if default.exists() and mine.exists() and default.read_bytes() != mine.read_bytes():
+            default, mine, content = project / path, mod / path, entry['content']
+            if default.exists() and mine.exists():
                 old, kind = read(default), 'texts' if 'texts' in content else 'fields'
-                content = {**content, kind: carry(old[kind], read(mine)[kind], content[kind], '', [])}
-            write(mine, as_json(content))
+                write(mine, as_json({**content, kind: carry(old[kind], read(mine)[kind], content[kind], '', [])}))
 
 
 def load(project):
@@ -225,29 +225,67 @@ def mod_folder(project, name, exists=True):
 
 
 def new(project, name):
-    """Start a mod with a copy of every reference tag."""
-    index, folder = load(project), mod_folder(project, name, exists=False)
-    for path in index['tags']:
-        (folder / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(project / path, folder / path)  # without the read-only mark
-    (folder / 'data').mkdir()
+    """Start an empty mod. Every tag and picture that it does not hold keeps its default."""
+    load(project)
+    folder = mod_folder(project, name, exists=False)
+    for part in ('tags', 'data'):
+        (folder / part).mkdir(parents=True)
     return folder
+
+
+def files_of(project, index):
+    """Return the paths of all default tags and pictures."""
+    return [*index['tags'], *(p.relative_to(project).as_posix() for p in sorted((project / 'data').rglob('*.png')))]
+
+
+def short(path):
+    return path.removesuffix('.json').removesuffix('.png')
+
+
+def choose(paths, wanted):
+    """Return the path for each text in WANTED: a whole path or its end, such as battle_rifle.weapon."""
+    chosen = []
+    for text in wanted:
+        end = '/' + short(text.replace('\\', '/').strip('/')).lower()
+        found = [p for p in paths if ('/' + short(p)).lower().endswith(end)]
+        found = [p for p in found if short(p).lower() == end[1:]] or found
+        if len(found) != 1:
+            raise MapError(f'{text}: ' + ('there is no such tag or picture' if not found else
+                                          'say which one: ' + ', '.join(map(short, found[:10]))))
+        chosen += found
+    return chosen
+
+
+def show(project, name, text='', say=print):
+    """List the mod's view of the tags and pictures: its own copies, and the defaults for the rest."""
+    index, folder = load(project), mod_folder(project, name)
+    for path in files_of(project, index):
+        if text.replace('\\', '/').lower() in path.lower():
+            say(f'{"mod    " if (folder / path).exists() else "default"}  {short(path)}')
+
+
+def edit(project, name, wanted, say=print):
+    """Copy defaults into the mod, where they can be changed."""
+    index, folder = load(project), mod_folder(project, name)
+    for path in choose(files_of(project, index), wanted):
+        if not (folder / path).exists():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(project / path, folder / path)  # without the read-only mark
+        say(folder / path)
 
 
 def changed_tags(project, index, folder):
     """Return {path: (default content, the mod's content)} for every tag file that differs."""
     changed = {}
-    for path in index['tags']:
-        default, mine = project / path, folder / path
-        if mine.exists() and mine.read_bytes() != default.read_bytes():
-            old, own = read(default), read(mine)
-            if not isinstance(own, dict) or own.get('tag') != old['tag'] or own.keys() != old.keys():
-                raise MapError(f'{mine}: the names "tag" and "{list(old)[1]}" at the start must stay')
-            if not same(old, own):
-                changed[path] = old, own
-    for path in sorted((folder / 'tags').rglob('*')):
-        if path.is_file() and path.relative_to(folder).as_posix() not in index['tags']:
-            raise MapError(f'{path}: no map has this tag, and this tool cannot add tags yet')
+    for mine in sorted((folder / 'tags').rglob('*.json')):
+        path = mine.relative_to(folder).as_posix()
+        if path not in index['tags']:
+            raise MapError(f'{mine}: no map has this tag, and this tool cannot add tags yet')
+        old, own = read(project / path), read(mine)
+        if not isinstance(own, dict) or own.get('tag') != old['tag'] or own.keys() != old.keys():
+            raise MapError(f'{mine}: the names "tag" and "{list(old)[1]}" at the start must stay')
+        if not same(old, own):
+            changed[path] = old, own
     return changed
 
 
@@ -296,25 +334,13 @@ def changes(project, name, say=print):
 
 
 def reset(project, name, wanted, say=print):
-    """Give tags their default values again. WANTED holds paths or ends of paths, such as battle_rifle.weapon."""
-    index, folder = load(project), mod_folder(project, name)
-    pictures = [p.relative_to(folder).as_posix() for p in sorted((folder / 'data').rglob('*.png'))]
-    chosen = []
-    for text in wanted:
-        end = '/' + text.replace('\\', '/').strip('/').removesuffix('.json').removesuffix('.png')
-        found = [p for p in [*index['tags'], *pictures]
-                 if ('/' + p).removesuffix('.json').removesuffix('.png').lower().endswith(end.lower())]
-        if len(found) != 1:
-            raise MapError(f'{text}: ' + ('no tag or changed picture has this name' if not found else
-                                          'say which one: ' + ', '.join(found[:10])))
-        chosen += found
-    for path in chosen:
-        if path in index['tags']:
-            (folder / path).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(project / path, folder / path)
-        else:
-            (folder / path).unlink()
-        say(f'{path} has its default again')
+    """Delete the mod's copies of tags and pictures, so that the defaults count again."""
+    folder = mod_folder(project, name)
+    own = [p.relative_to(folder).as_posix() for part in ('tags', 'data') for p in sorted((folder / part).rglob('*'))
+           if p.suffix in ('.json', '.png')]
+    for path in choose(own, wanted):
+        (folder / path).unlink()
+        say(f'{short(path)} has its default again')
 
 
 def carry(old, new, copy, where, left):
@@ -443,12 +469,15 @@ def main():
     one = commands.add_parser('setup', help='read all maps and write the reference tags and pictures')
     one.add_argument('maps', type=pathlib.Path, help="the folder with the game's original maps")
     one.add_argument('project', type=pathlib.Path)
-    for name, text in (('new', 'start a mod'), ('changes', 'list what a mod changes'),
-                       ('reset', 'give tags their default values again'), ('build', 'write the maps of a mod')):
+    for name, text in (('new', 'start a mod'), ('list', 'list the tags and pictures, and which the mod has'),
+                       ('edit', 'copy a default into the mod'), ('changes', 'list what a mod changes'),
+                       ('reset', 'drop copies from the mod, so that the defaults count'), ('build', 'write the maps of a mod')):
         one = commands.add_parser(name, help=text)
         one.add_argument('project', type=pathlib.Path)
         one.add_argument('mod')
-        if name == 'reset':
+        if name == 'list':
+            one.add_argument('text', nargs='?', default='', help='only paths with this text')
+        if name in ('edit', 'reset'):
             one.add_argument('tags', nargs='+', help='such as battle_rifle.weapon')
         if name == 'build':
             one.add_argument('--maps', nargs='+', default=(), help='only these maps, such as lockout')
@@ -457,7 +486,11 @@ def main():
         if args.command == 'setup':
             setup(args.maps, args.project)
         elif args.command == 'new':
-            print(f'Edit the files in {new(args.project, args.mod)}')
+            print(f'{new(args.project, args.mod)} is ready. Use edit to put a tag into it')
+        elif args.command == 'list':
+            show(args.project, args.mod, args.text)
+        elif args.command == 'edit':
+            edit(args.project, args.mod, args.tags)
         elif args.command == 'changes':
             changes(args.project, args.mod)
         elif args.command == 'reset':
