@@ -111,10 +111,11 @@ disc's place.
 
 | Map ID | What moves | By |
 | --- | --- | --- |
-| 100 | markers 5 and 6, two exits | 0.75 outwards along x |
+| 100, Beaver Creek | markers 5 and 6, two exits | 0.75 outwards along x |
 | 1200 | markers 2 and 3, two entrances | 0.1 down |
 
-**Open.** Which maps these IDs are.
+**Confirmed** in the list of maps in the disc's `mainmenu.map`: 100 is Beaver Creek. **Open**: 1200 is not on the disc, so
+it belongs to a map pack; which map it is was not looked up.
 
 ## Taking items through walls
 
