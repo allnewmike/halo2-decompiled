@@ -15,9 +15,11 @@ import pytest
 TOOL = Path(__file__).resolve().parents[1] / 'tools' / 'map_tags'
 sys.path.insert(0, str(TOOL))
 
+import make_pictures  # noqa: E402
 import map_file  # noqa: E402
 import map_tags  # noqa: E402
 import pictures  # noqa: E402
+import png_files  # noqa: E402
 
 BASE = map_file.TAG_MEMORY
 WEAPON, MAGAZINE = 0x314, 0x5c  # a weapon's record and a magazine's, in bytes
@@ -241,6 +243,96 @@ def test_pictures_say_why_they_are_left_out():
     assert picture(bytes(16), 4, 4, 1, place=2 << 30) == [(0, 'its pixels are in shared.map')]
     assert picture(bytes(16), 4, 4, 1, place=2 << 30, files=lambda name: bytes(16))[0][0] == 4
     assert picture(bytes(16), 4, 4, 1, kind=1)[0][0] == 0
+
+
+def colors(width, height):
+    return b''.join(bytes((x * 255 // (width - 1), y * 255 // (height - 1), 128, 255 - x))
+                    for y in range(height) for x in range(width))
+
+
+def test_png_files_come_back_the_same():
+    pixels = colors(16, 8)
+    assert png_files.read_png(png_files.as_png(16, 8, pixels)) == (16, 8, pixels)
+
+
+@pytest.mark.parametrize('kind, values, wanted', [
+    (1, (5, 1, 1), (5, 6, 7)), (2, (1, 1, 1), (11, 21, 31)), (3, (5, 0, 0), (10, 15, 22)),
+    (4, (0, 0, 0), (10, 20, 30))])
+def test_png_rows_with_filters(kind, values, wanted):
+    import zlib
+    rows = bytes((0, 10, 20, 30, kind, *values))
+    data = png_files.MARK
+    for name, content in ((b'IHDR', struct.pack('>IIBBBBB', 3, 2, 8, 0, 0, 0, 0)), (b'IDAT', zlib.compress(rows))):
+        data += struct.pack('>I', len(content)) + name + content + bytes(4)
+    assert grays(png_files.read_png(data)[2]) == [10, 20, 30, *wanted]
+
+
+def test_a_damaged_png_is_refused():
+    good = png_files.as_png(4, 4, bytes(64))
+    for bad in (b'', good[:30], good[:45] + bytes(20), good.replace(b'\x08\x06\0\0\0', b'\x10\x06\0\0\0')):
+        with pytest.raises(png_files.PngError):
+            png_files.read_png(bad)
+
+
+@pytest.mark.parametrize('form', [0, 1, 2, 3, 6, 8, 9, 10, 11, 17, 22])
+def test_plain_formats_keep_their_bytes(form):
+    size = pictures.PLAIN[form][0] if form in pictures.PLAIN else 1
+    data = b''.join(struct.pack('<I', i * 0x1030507 & 0x00ffffff if form == 10 else i * 0x3010507 & 0xffffffff)[:size]
+                    for i in range(64))
+    [(_, pixels)] = picture(data, 8, 8, form)
+    again = make_pictures.encode(8, 8, pixels, form, 0)
+    assert picture(again, 8, 8, form) == [(8, pixels)]
+
+
+@pytest.mark.parametrize('form', [14, 15, 16])
+def test_compressed_formats_stay_close(form):
+    pixels = colors(16, 16)
+    [(_, after)] = picture(make_pictures.encode(16, 16, pixels, form, 0), 16, 16, form)
+    assert sum(abs(a - b) for a, b in zip(pixels, after)) / len(pixels) < 10
+
+
+def map_with_a_picture():
+    """The made-up map with a picture of 8 by 8 pixels instead of the sound, and a small copy of 4 by 4."""
+    data, at = bytearray(made_map()), PLACE + FIRST
+    struct.pack_into('<4s', data, PLACE + 0x50, b'mtib')
+    data[at:at + 0x100] = bytes(0x100)
+    struct.pack_into('<I', data, PLACE + 0x5c, 0x100)
+    struct.pack_into('<iI', data, at + 0x44, 1, BASE + MEMORY - SECOND + 0x4c)
+    element = at + 0x4c
+    struct.pack_into('<hhbBhhH', data, element + 4, 8, 8, 1, 0, 0, 1, 8)
+    struct.pack_into('<3I', data, element + 0x1c, 0xbc0, 0xffffffff, 0xffffffff)
+    struct.pack_into('<3i', data, element + 0x34, 64, 0, 0)
+    struct.pack_into('<IiHHHH', data, element + 0x60, 0, 16, 1, 4, 4, 1)
+    struct.pack_into('<2I', data, 0x158, 0xb80, 16)
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    return bytes(data)
+
+
+def test_a_changed_picture_goes_into_the_map(tmp_path):
+    (tmp_path / 'made.map').write_bytes(map_with_a_picture())
+    map_tags.unpack(tmp_path / 'made.map', tmp_path / 'made')
+    drawn = b''.join(bytes((i, i, i, 255)) for i in range(64))
+    path = tmp_path / 'made' / 'pictures' / 'sounds' / 'bang.png'
+    path.parent.mkdir(parents=True)
+    path.write_bytes(png_files.as_png(8, 8, drawn))
+    changes, original = map_tags.pack(tmp_path / 'made', tmp_path / 'new.map')
+    assert (changes, original) == ([('bitm:sounds\\bang', 'picture 0', None, None)], False)
+    new = (tmp_path / 'new.map').read_bytes()
+    assert len(new) == struct.unpack_from('<I', new, 8)[0] == len(made_map()) + 0x200
+    assert new[0xb80:0xb84] == bytes((5, 7, 21, 23))
+    assert map_tags.pictures(tmp_path / 'new.map', tmp_path / 'out') == (1, {})
+    assert png_files.read_png((tmp_path / 'out/sounds/bang.png').read_bytes())[2] == drawn
+
+
+@pytest.mark.parametrize('name, width, words', [('bang', 4, 'must stay 8 by 8'), ('bong', 8, 'no picture with')])
+def test_a_picture_that_does_not_fit_is_refused(tmp_path, name, width, words):
+    (tmp_path / 'made.map').write_bytes(map_with_a_picture())
+    map_tags.unpack(tmp_path / 'made.map', tmp_path / 'made')
+    path = tmp_path / 'made' / 'pictures' / 'sounds' / (name + '.png')
+    path.parent.mkdir(parents=True)
+    path.write_bytes(png_files.as_png(width, 8, bytes(width * 32)))
+    with pytest.raises(map_file.MapError, match=words):
+        map_tags.pack(tmp_path / 'made', tmp_path / 'new.map')
 
 
 def test_the_layouts_match_the_source():

@@ -7,7 +7,6 @@ Pixels come out as rows of red, green, blue and alpha bytes.
 import pathlib
 import re
 import struct
-import zlib
 
 ELEMENT = struct.Struct('<hhbBhhH')  # width, height, depth, flags, type, format, flags
 ELEMENT_BYTES, ELEMENTS_AT = 0x74, 0x44
@@ -188,12 +187,3 @@ def _largest(found, element, files):
     if place + size > len(data):
         raise PictureError('its pixels are outside the file')
     return data[place:place + size]
-
-
-def as_png(width, height, pixels):
-    """Return a PNG file with red, green, blue and alpha."""
-    def chunk(name, content):
-        return struct.pack('>I', len(content)) + name + content + struct.pack('>I', zlib.crc32(name + content))
-    rows = b''.join(b'\0' + pixels[i:i + width * 4] for i in range(0, len(pixels), width * 4))
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 6, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(rows, 6)) + chunk(b'IEND', b''))

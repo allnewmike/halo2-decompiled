@@ -16,12 +16,16 @@ import re
 import struct
 import sys
 
+from make_pictures import replace_picture
 from map_file import CHECKSUM_AT, HEADER_BYTES, MapError, MapFile, checksum
-from pictures import PictureError, as_png, pictures_of
+from pictures import PictureError, pictures_of
+from png_files import PngError, as_png, read_png
 from tag_fields import FieldError, TagBytes, read_tag, write_tag
 
 FORMAT = 1
 INDEX = 'map.json'
+PICTURES = 'pictures'  # the folder for changed pictures, below the map's
+LENGTH_AT = 8  # the length of the file, in its header
 # Names that Windows keeps for devices, with any ending
 DEVICES = re.compile(r'(con|prn|aux|nul|com\d|lpt\d)(\.|$)', re.I)
 
@@ -94,7 +98,7 @@ def pictures(map_path, folder, only=''):
     for tag in found.tags:
         if tag.group != 'bitm' or tag.place is None:
             continue
-        path = safe_path(tag, taken).removeprefix('tags/').removesuffix('.bitm')
+        path = picture_path(tag, taken)
         if only.lower() not in tag.name.lower():
             continue
         for ending, width, height, pixels in pictures_of(found, tag, files):
@@ -145,8 +149,39 @@ def rebuild(folder):
                 changes += [(f'{other.group}:{other.name}', f'shares {field} of {tag.name}', None, None)
                             for other in found.tags_with(address) if other.slot != tag.slot]
         at += piece['size']
+    changes += put_pictures(data, found, folder / PICTURES)
     struct.pack_into('<I', data, CHECKSUM_AT, checksum(bytes(data[HEADER_BYTES:])))
     return bytes(data), changes, hashlib.sha256(data).hexdigest() == index['sha256']
+
+
+def put_pictures(data, found, folder):
+    """Put every PNG file of FOLDER into the map. The names are those that the pictures command gives. Return the
+    changes, without values."""
+    if not folder.is_dir():
+        return []
+    paths, taken, changes = {}, set(), []
+    for tag in found.tags:
+        if tag.group == 'bitm' and tag.place is not None:
+            paths[picture_path(tag, taken).lower()] = tag
+    for path in sorted(folder.rglob('*.png')):
+        name = path.relative_to(folder).as_posix().removesuffix('.png').lower()
+        tag, number = paths.get(name), 0
+        if not tag and re.search(r'_\d{3}$', name):
+            tag, number = paths.get(name[:-4]), int(name[-3:])
+        if not tag:
+            raise MapError(f'{path}: the map has no picture with this name')
+        try:
+            replace_picture(data, found, tag, number, *read_png(path.read_bytes()))
+        except (PictureError, PngError) as error:
+            raise MapError(f'{path}: {error}') from None
+        changes.append((f'bitm:{tag.name}', f'picture {number}', None, None))
+    if changes:
+        struct.pack_into('<I', data, LENGTH_AT, len(data))
+    return changes
+
+
+def picture_path(tag, taken):
+    return safe_path(tag, taken).removeprefix('tags/').removesuffix('.bitm')
 
 
 def piece_path(folder, piece):

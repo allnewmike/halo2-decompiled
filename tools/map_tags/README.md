@@ -21,6 +21,7 @@ Keep a copy of the original map before you put a changed one in the game's `maps
 | --- | --- |
 | `tags/…/battle_rifle.weap.json` | the tag as named values. Edit this one |
 | `tags/…/battle_rifle.weap.bin` | the tag's own bytes, including those nobody has named yet |
+| `pictures/` | your changed pictures. Make this folder yourself |
 | `rest/` | the parts of the map outside its tags, such as streamed pictures, models and sounds |
 | `map.json` | the order of the pieces, and the list of all tags |
 
@@ -67,9 +68,13 @@ their name. Most pixels are in `mainmenu.map` and `shared.map`, so keep these tw
 - A name that ends in `_side0` to `_side5` is one side of a cube of reflections.
 - The level's baked light (`lightmap`) shows as grays, because its colors are in another tag.
 
+To change a picture, edit its PNG file and put it under `pictures/` in the unpacked folder with the path and name it
+had. `pack` then puts it into the new map. Put only the pictures you changed there, as each one makes the map larger
+and the game's compressed formats lose a little. The size in pixels must stay the same.
+
 ## What it cannot do yet
 
-- Put a changed picture back into a map.
+- Change a cube of reflections, baked light or a picture with layers, or the size of a picture.
 
 - Add or remove records, such as a second magazine, or change the length of a tag.
 - Move a tag to another map.
