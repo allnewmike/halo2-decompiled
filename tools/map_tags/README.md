@@ -7,6 +7,7 @@ It needs Python 3.9 or later and nothing else.
     python tools/map_tags/map_tags.py unpack lockout.map lockout
     python tools/map_tags/map_tags.py changes lockout
     python tools/map_tags/map_tags.py pack lockout new/lockout.map
+    python tools/map_tags/map_tags.py pictures lockout.map pictures
 
 To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
 An unchanged folder gives the same map, byte for byte. The tool never writes over a map.
@@ -57,11 +58,22 @@ The names come from the game's source, where for example
 Tags with equal records can share one copy in the map. `changes` and `pack` name the other tags that a change reaches.
 Records that belong to another tag can be read but not changed.
 
+## Pictures
+
+`pictures` writes the map's textures at full size as PNG files. Add `--only battle_rifle` for those with that text in
+their name. Most pixels are in `mainmenu.map` and `shared.map`, so keep these two in the same folder as the map.
+
+- The game often uses the alpha channel for something else, such as shine. Such a picture looks see-through in a viewer.
+- A name that ends in `_side0` to `_side5` is one side of a cube of reflections.
+- The level's baked light (`lightmap`) shows as grays, because its colors are in another tag.
+
 ## What it cannot do yet
+
+- Put a changed picture back into a map.
 
 - Add or remove records, such as a second magazine, or change the length of a tag.
 - Move a tag to another map.
-- Show pictures, sounds or models as files that other programs open.
+- Show sounds or models as files that other programs open.
 - Use a word, such as the name of a marker, that the map does not have yet.
 - Read every list. One that nobody has described yet reads as `3 records that this tool cannot read yet`.
 

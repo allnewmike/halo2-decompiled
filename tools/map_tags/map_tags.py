@@ -3,6 +3,7 @@
     python tools/map_tags/map_tags.py unpack lockout.map lockout       write the folder lockout
     python tools/map_tags/map_tags.py changes lockout                  list what you have changed
     python tools/map_tags/map_tags.py pack lockout new/lockout.map     write a new map
+    python tools/map_tags/map_tags.py pictures lockout.map pictures    write the map's pictures as PNG files
 
 README.md beside this file says what the folder holds. It holds parts of the game: share your changes, not the folder.
 Python 3.9 or later, and nothing else. Start at unpack and pack.
@@ -16,6 +17,7 @@ import struct
 import sys
 
 from map_file import CHECKSUM_AT, HEADER_BYTES, MapError, MapFile, checksum
+from pictures import PictureError, as_png, pictures_of
 from tag_fields import FieldError, TagBytes, read_tag, write_tag
 
 FORMAT = 1
@@ -74,6 +76,34 @@ def unpack(map_path, folder):
     write(folder / INDEX, as_json({'format': FORMAT, 'map': map_path.name, 'sha256': hashlib.sha256(data).hexdigest(),
                                    'pieces': pieces, 'tags': tags}))
     return len(tags), readable
+
+
+def pictures(map_path, folder, only=''):
+    """Write the pictures whose names contain ONLY. Return (number of files, {why not: [names]}).
+    Shared pixels come from mainmenu.map and shared.map in the map's own folder."""
+    found, opened = MapFile(map_path.read_bytes()), {}
+    if folder.exists() and (not folder.is_dir() or any(folder.iterdir())):
+        raise MapError(f'{folder} already has files in it')
+
+    def files(name):
+        if name not in opened:
+            path = map_path.with_name(name)
+            opened[name] = MapFile(path.read_bytes()).data if path.exists() else None
+        return opened[name]
+    taken, written, missing = set(), 0, {}
+    for tag in found.tags:
+        if tag.group != 'bitm' or tag.place is None:
+            continue
+        path = safe_path(tag, taken).removeprefix('tags/').removesuffix('.bitm')
+        if only.lower() not in tag.name.lower():
+            continue
+        for ending, width, height, pixels in pictures_of(found, tag, files):
+            if width:
+                write(folder / f'{path}{ending}.png', as_png(width, height, pixels))
+                written += 1
+            else:
+                missing.setdefault(pixels, []).append(tag.name + ending)
+    return written, missing
 
 
 def write(path, content):
@@ -156,16 +186,25 @@ def main():
     two.add_argument('map', type=pathlib.Path)
     three = commands.add_parser('changes', help='list the changes in the folder')
     three.add_argument('folder', type=pathlib.Path)
+    four = commands.add_parser('pictures', help="write a map's pictures as PNG files")
+    four.add_argument('map', type=pathlib.Path)
+    four.add_argument('folder', type=pathlib.Path)
+    four.add_argument('--only', default='', help='only pictures with this text in the name, such as battle_rifle')
     args = parser.parse_args()
     try:
         if args.command == 'unpack':
             tags, readable = unpack(args.map, args.folder)
             print(f'{tags} tags, {readable} of them as readable .json files, in {args.folder}')
+        elif args.command == 'pictures':
+            written, missing = pictures(args.map, args.folder, args.only)
+            print(f'{written} pictures in {args.folder}')
+            for why, names in missing.items():
+                print(f'{len(names)} left out, such as {names[0]}: {why}')
         elif args.command == 'pack':
             say_changes(*pack(args.folder, args.map))
         else:
             say_changes(*rebuild(args.folder)[1:])
-    except (MapError, FieldError, OSError) as error:
+    except (MapError, FieldError, PictureError, OSError) as error:
         sys.exit(f'{type(error).__name__ if isinstance(error, OSError) else "Error"}: {error}')
 
 

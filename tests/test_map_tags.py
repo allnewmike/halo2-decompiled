@@ -17,6 +17,7 @@ sys.path.insert(0, str(TOOL))
 
 import map_file  # noqa: E402
 import map_tags  # noqa: E402
+import pictures  # noqa: E402
 
 BASE = map_file.TAG_MEMORY
 WEAPON, MAGAZINE = 0x314, 0x5c  # a weapon's record and a magazine's, in bytes
@@ -198,5 +199,49 @@ def test_nothing_is_written_over(folder, tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which('clang++'), reason='needs Clang')
+def picture(data, width, height, form, flags=0, kind=0, place=0, files=lambda name: None):
+    """Read one made-up picture whose pixels are DATA. Return (width, pixels), or (0, why not)."""
+    element = bytearray(pictures.ELEMENT_BYTES)
+    struct.pack_into('<hhbBhhH', element, 4, width, height, 1, 0, kind, form, flags)
+    struct.pack_into('<I', element, pictures.PLACE_AT, place)
+    struct.pack_into('<i', element, pictures.SIZE_AT, len(data))
+
+    class Found:
+        pass
+    found, tag = Found(), Found()
+    found.data = data + struct.pack('<iI', 1, 0)
+    found.bytes_at = lambda address, size: bytes(element)
+    tag.place = len(data) - pictures.ELEMENTS_AT
+    return [(w, pixels) for _, w, _, pixels in pictures.pictures_of(found, tag, files)]
+
+
+def grays(pixels):
+    return list(pixels[::4])
+
+
+def test_pictures_are_put_in_rows():
+    assert grays(picture(bytes(range(8)), 4, 2, 1)[0][1]) == [0, 1, 4, 5, 2, 3, 6, 7]
+    linear = bytes((1, 2, 3)) + bytes(61) + bytes((4, 5, 6)) + bytes(61)
+    assert grays(picture(linear, 3, 2, 1, pictures.LINEAR)[0][1]) == [1, 2, 3, 4, 5, 6]
+
+
+def test_compressed_pictures():
+    red_to_blue = struct.pack('<HHI', 0xf800, 0x001f, 0b11100100)
+    [(_, pixels)] = picture(red_to_blue, 4, 4, 14)
+    assert [tuple(pixels[i:i + 4]) for i in range(0, 16, 4)] == [
+        (255, 0, 0, 255), (0, 0, 255, 255), (170, 0, 85, 255), (85, 0, 170, 255)]
+    clear = struct.pack('<HHI', 0x001f, 0xf800, 3)
+    assert picture(clear, 4, 4, 14)[0][1][:4] == bytes(4)
+    [(_, pixels)] = picture(bytes((255, 0)) + (0b010_001_000).to_bytes(6, 'little') + red_to_blue, 4, 4, 16)
+    assert list(pixels[3:12:4]) == [255, 0, 218]
+
+
+def test_pictures_say_why_they_are_left_out():
+    assert picture(bytes(4), 4, 4, 1) == [(0, 'there are fewer bytes than the picture needs')]
+    assert picture(bytes(16), 4, 4, 1, place=2 << 30) == [(0, 'its pixels are in shared.map')]
+    assert picture(bytes(16), 4, 4, 1, place=2 << 30, files=lambda name: bytes(16))[0][0] == 4
+    assert picture(bytes(16), 4, 4, 1, kind=1)[0][0] == 0
+
+
 def test_the_layouts_match_the_source():
     subprocess.run([sys.executable, str(TOOL / 'make_layouts.py'), '--check'], check=True)
