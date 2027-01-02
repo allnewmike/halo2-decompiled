@@ -669,6 +669,7 @@
    {"name": "creature_palette", "at": 880, "type": "list", "of": "s_scenario_palette_entry"},
    {"name": "placement_definitions", "at": 888, "type": "list", "of": "s_tag_reference"},
    {"name": "bsp_transition_volumes", "at": 896, "type": "list", "of": "s_bsp_transition_volume_reference"},
+   {"name": "level_data", "at": 920, "type": "list", "of": "s_scenario_level_data"},
    {"name": "territory_string_list_index", "at": 928, "type": "tag"},
    {"name": "dialogue_tag_references", "at": 944, "type": "list", "of": "s_tag_reference"},
    {"name": "objectives_string_list_index", "at": 952, "type": "tag"},
@@ -1997,6 +1998,8 @@
    {"name": "function", "at": 12, "type": "list"},
    {"name": "input_index", "at": 20, "type": "i16"},
    {"name": "scale_index", "at": 22, "type": "i16"}]},
+  "s_scenario_level_data": {"size": 24, "fields": [
+   {"name": "multiplayer_levels", "at": 16, "type": "list", "of": "s_multiplayer_level_entry"}]},
   "s_scenario_netgame_equipment": {"size": 144, "fields": [
    {"name": "flags", "at": 0, "type": "u8"},
    {"name": "game_types", "at": 4, "type": "i16", "count": 4},

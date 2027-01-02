@@ -4,7 +4,8 @@ Delta Works is going to be two things: a tool to edit Halo 2, and a runtime that
 the [Halo 2 decompilation](https://github.com/kirklandsig/halo2-decompiled), which turned the original Xbox game back
 into source code.
 
-**There are no modding features here yet.** This page describes the plan.
+**The first part of the tool is here.** It [edits the tags of your own maps](../tools/map_tags/README.md). The rest of this
+page describes the plan.
 
 ## The plan
 
@@ -34,8 +35,11 @@ Whatever is added here stays off until you turn it on. Without it, the game play
 ## Where it stands
 
 - **The base** is the main project's code, with one addition.
-- **The tool** has been started, for weapons only. It is not here yet.
-- **The runtime** and **scripts** have not been started. For now the main project's port runs the game.
+- **[The tool](../tools/map_tags/README.md)** reads 19 kinds of tags from your maps, such as weapons, vehicles, levels,
+  match rules and texts, and most pictures. You change them in a mod folder, and it builds new maps. Sounds, models and
+  many other kinds of tags are missing.
+- **The runtime** and **scripts** are not here yet. For now the main project's port runs the game, with the maps that the
+  tool builds.
 - **[Title update 1.5](../docs/title_update_1_5/README.md)** is that addition: an early recreation of the last update
   that the Xbox game got. It changes weapon balance, teleporters, and how some things play, also over system link.
   It was compared with the update's own code, but nobody has played it on a real map yet.
@@ -77,3 +81,10 @@ This list grows with the work.
 The license is [GPL-3.0-or-later](../README.md#license), like the main project's. You need your own copy of the game;
 none of its data is here. Delta Works is not affiliated with Microsoft, Bungie or 343 Industries, and the main project
 does not run it.
+
+## References
+
+| Project | License | What is used |
+| --- | --- | --- |
+| [halo2-decompiled](https://github.com/kirklandsig/halo2-decompiled) by kirklandsig and contributors | GPL-3.0-or-later | the base: the game's source, with the structures and names of the tags' fields |
+| [Assembly](https://github.com/XboxChaos/Assembly) by XboxChaos and contributors | GPL-3.0 | the place of the tag names in a map, names of tag groups, and its tag definitions (by XZodia, Lord Zedd, Iron_Forge and others) to compare with |
