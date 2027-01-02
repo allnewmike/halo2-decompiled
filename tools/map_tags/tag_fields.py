@@ -12,6 +12,7 @@ import struct
 NONE = 0xffffffff
 LAYOUTS = json.loads(pathlib.Path(__file__).with_name('layouts.json').read_text(encoding='utf-8'))
 NUMBERS = {'u8': 'B', 'i8': 'b', 'u16': 'H', 'i16': 'h', 'u32': 'I', 'i32': 'i', 'f32': 'f'}
+STRINGS = {'chars': 'latin-1', 'wide': 'utf-16-le'}  # text inside the tag, up to a zero
 SIZES = {'tag': 8, 'tag_index': 4, 'text': 4}
 
 
@@ -26,7 +27,8 @@ class TagBytes:
         """tags is the list of all Tag records of the map, for the names of other tags. words is {number: word}.
         read_elsewhere returns bytes of the map outside the tag, or None."""
         self.data, self.address, self.read_elsewhere = bytearray(data), address, read_elsewhere
-        self.changed_lists = []  # (field, address) of every list with a changed record
+        self.room = None  # a map_file.NewRoom for lists that cannot stay where they are
+        self.skipped = None  # [(field, value)] collects names that the map lacks, which otherwise are an error
         self.names = {t.datum: f'{t.group}:{t.name}' for t in tags}
         self.words, self.word_numbers = words or {}, {}
         for number, word in self.words.items():
@@ -76,6 +78,7 @@ def _copy(tag, data, address):
     other = TagBytes(data, address, [], None, tag.read_elsewhere)
     other.names, other.numbers = tag.names, tag.numbers
     other.words, other.word_numbers = tag.words, tag.word_numbers
+    other.room, other.skipped = tag.room, tag.skipped
     return other
 
 
@@ -96,6 +99,8 @@ def _get(tag, field, at):
     if kind == 'text':
         number = struct.unpack_from('<I', tag.data, at)[0]
         return None if number == NONE else tag.words.get(number, f'unknown word {number:#010x}')
+    if kind in STRINGS:
+        return tag.data[at:at + field['size']].decode(STRINGS[kind], 'replace').split('\0')[0]
     value = struct.unpack_from('<' + NUMBERS[kind], tag.data, at)[0]
     if 'bits' in field:
         named = {name: bool(value >> bit & 1) for name, bit in field['bits'].items()}
@@ -136,19 +141,10 @@ def _write(tag, layout, base, values, where, changes):
 
 def _put(tag, field, at, value, where, changes):
     old, kind = _get(tag, field, at), field['type']
-    if _same(old, value):
+    if same(old, value):
         return
     if kind == 'list':
-        _, source, place, layout = _items(tag, field, at)
-        if not isinstance(old, list):
-            raise FieldError(f'{where}: this tool cannot change these records yet')
-        if old and source is not tag:
-            raise FieldError(f'{where}: these records belong to another tag, so this tool cannot change them here')
-        if not isinstance(value, list) or len(value) != len(old):
-            raise FieldError(f'{where}: this tool cannot add or remove records yet. The map has {len(old)}')
-        tag.changed_lists.append((where, struct.unpack_from('<I', tag.data, at + 4)[0]))
-        for number, item in enumerate(value):
-            _write(tag, layout, place + number * layout['size'], item, f'{where}[{number}].', changes)
+        _put_list(tag, field, at, old, value, where, changes)
         return
     if 'count' in field:
         if not isinstance(value, list) or len(value) != field['count']:
@@ -158,12 +154,19 @@ def _put(tag, field, at, value, where, changes):
         for number, item in enumerate(value):
             _put(tag, single, at + number * size, item, f'{where}[{number}]', changes)
         return
+    missing = (kind in ('tag', 'tag_index') and isinstance(value, str) and value not in tag.numbers) or (
+        kind == 'text' and isinstance(value, str) and value not in tag.word_numbers)
+    if missing and tag.skipped is not None:
+        tag.skipped.append((where, value))
+        return
     if kind in ('tag', 'tag_index'):
         _put_link(tag, kind, at, value, where)
     elif kind == 'text':
         if value is not None and (not isinstance(value, str) or value not in tag.word_numbers):
             raise FieldError(f'{where}: the map has no word {value!r}, and this tool cannot add words yet')
         struct.pack_into('<I', tag.data, at, NONE if value is None else tag.word_numbers[value])
+    elif kind in STRINGS:
+        _put_string(tag, field, at, value, where)
     elif 'bits' in field:
         struct.pack_into('<' + NUMBERS[kind], tag.data, at, _bits(field, value, where))
     else:
@@ -171,7 +174,54 @@ def _put(tag, field, at, value, where, changes):
     changes.append((where, old, value))
 
 
-def _same(old, new):
+def _put_list(tag, field, at, old, value, where, changes):
+    """Write the records of a list. They get a new place if their number changes or if another tag uses them too."""
+    count, source, place, layout = _items(tag, field, at)
+    if not isinstance(old, list) or not layout:
+        raise FieldError(f'{where}: this tool cannot change these records yet')
+    if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
+        raise FieldError(f'{where}: expected a list of records')
+    size, address = layout['size'], struct.unpack_from('<I', tag.data, at + 4)[0]
+    if source is tag and len(value) == len(old) and not (tag.room and tag.room.is_shared(address)):
+        for number, item in enumerate(value):
+            _write(tag, layout, place + number * size, item, f'{where}[{number}].', changes)
+        return
+    if not tag.room:
+        raise FieldError(f'{where}: there is no room for these records')
+    pairs = matches(old, value)
+    # A new record starts as a copy of the last one, as some of its bytes have no name yet.
+    models = [pair if pair is not None else len(old) - 1 for pair in pairs]
+    data = b''.join(bytes(source.data[place + m * size:place + (m + 1) * size]) if old else bytes(size) for m in models)
+    address = tag.room.add(len(data)) if data else 0
+    records = _copy(tag, data, address)
+    for number, item in enumerate(value):
+        made = [] if pairs[number] is None or len(value) != len(old) else changes
+        _write(records, layout, number * size, item, f'{where}[{number}].', made)
+    tag.room.put(address, records.data)
+    struct.pack_into('<iI', tag.data, at, len(value), address)
+    if len(value) != len(old):
+        changes.append((where, f'{len(old)} records', f'{len(value)} records'))
+
+
+def matches(old, new):
+    """Return, for each record of NEW, the number of the record of OLD that it comes from, or None for an added one."""
+    if len(old) == len(new):
+        return list(range(len(new)))
+    free, pairs = list(range(len(old))), []
+    for item in new:
+        found = next((i for i in free if same(old[i], item)), None)
+        pairs.append(found)
+        if found is not None:
+            free.remove(found)
+    if len(new) <= len(old):
+        # Nothing was added, so the rest are changed records in their old order.
+        for number, pair in enumerate(pairs):
+            if pair is None:
+                pairs[number] = free.pop(0)
+    return pairs
+
+
+def same(old, new):
     """Compare without taking true for 1."""
     return json.dumps(old, sort_keys=True) == json.dumps(new, sort_keys=True) or (
         type(old) in (int, float) and type(new) in (int, float) and old == new)
@@ -203,6 +253,17 @@ def _bits(field, value, where):
             raise FieldError(f'{where}.{name}: expected a known switch with true or false')
         total |= on << places[name]
     return total
+
+
+def _put_string(tag, field, at, value, where):
+    try:
+        content = value.encode(STRINGS[field['type']])
+    except (AttributeError, UnicodeEncodeError):
+        raise FieldError(f'{where}: {value!r} cannot stand there as text') from None
+    space, end = field['size'], b'\0' * (2 if field['type'] == 'wide' else 1)
+    if '\0' in value or len(content) + len(end) > space:
+        raise FieldError(f'{where}: this text is too long. There is room for {space // len(end) - 1} characters')
+    tag.data[at:at + space] = content.ljust(space, b'\0')
 
 
 def _put_number(tag, kind, at, value, where):

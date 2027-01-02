@@ -1,21 +1,56 @@
-# Take a map apart and put it back together
+# Edit the tags of Halo 2's maps
 
 A Halo 2 map file holds tags: the weapons, vehicles, sounds and other records that the game reads.
-This tool writes them as files from your own copy of the game, and makes a new map from the files you changed.
+This tool writes them as files from your own copy of the game, and makes new maps from the files you changed.
 It needs Python 3.9 or later and nothing else.
+
+To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
+
+## Make a mod
+
+    python tools/map_tags/project.py setup maps work
+    python tools/map_tags/project.py new work big_guns
+    python tools/map_tags/project.py changes work big_guns
+    python tools/map_tags/project.py reset work big_guns battle_rifle.weapon
+    python tools/map_tags/project.py build work big_guns
+
+`setup` reads every map in the folder `maps` once. The folder `work` then has:
+
+| Folder | What is in it |
+| --- | --- |
+| `tags/` | the default of every tag that this tool can read. Read-only |
+| `data/` | the default pictures as PNG files. Read-only |
+| `mods/big_guns/tags/` | the mod's own copy of the tags. Edit these |
+| `mods/big_guns/data/` | the pictures that the mod changes. Copy them here from `data/` |
+| `builds/big_guns/` | the new maps |
+
+The folders below `tags/` are the game's own, and the endings are those of Halo 2's editing kit, such as
+`tags/objects/weapons/rifle/battle_rifle/battle_rifle.weapon.json`.
+
+Every map holds its own copy of the tags it uses. `tags/` has each tag once, and `build` puts a change into every map
+with that tag. It writes only the maps that change, and never touches the originals.
+
+- A map has no link to a tag that it lacks. The default file has the links of all maps together.
+- A few tags really differ between maps. `project.json` lists them and the fields under `different`. `build` changes
+  only what the mod changes, so the rest stays as each map has it.
+- If a change does not fit a map, such as a weapon that the map does not have, `build` says so and leaves it out there.
+- Run `setup` again when you have more maps. Your mods keep their changes.
+
+Keep a copy of the original maps before you put changed ones in the game's `maps` folder.
+
+## Take one map apart
 
     python tools/map_tags/map_tags.py unpack lockout.map lockout
     python tools/map_tags/map_tags.py changes lockout
     python tools/map_tags/map_tags.py pack lockout new/lockout.map
     python tools/map_tags/map_tags.py pictures lockout.map pictures
 
-To get the maps out of a disc image, use [xiso_extract.py](../xiso_extract.py).
+This writes all of one map, including the parts that nobody has described yet.
 An unchanged folder gives the same map, byte for byte. The tool never writes over a map.
-Keep a copy of the original map before you put a changed one in the game's `maps` folder.
 
-**Share your changes, not the folder or the map.** Both hold parts of the game.
+**Share your changes, not the folders or the maps.** They hold parts of the game.
 
-## What is in the folder
+## What is in the folder of one map
 
 | File | What it is |
 | --- | --- |
@@ -38,7 +73,12 @@ Each tag has a `.bin` file. These kinds of tag also have a `.json` file:
 | `.char` | computer-controlled characters: health, senses, aim, grenades, boarding |
 | `.styl` | fighting styles of those characters |
 | `.eqip` | pickups such as grenades and powerups |
-| `.itmc` | what a pickup spot in a level gives, and how often |
+| `.itmc`, `.vehc` | what a weapon or vehicle spot in a level gives, and how often |
+| `.scnr` | a level: where players start, weapon and vehicle spots, starting weapons, objects, goals, fog |
+| `.scen`, `.bloc`, `.mach`, `.ctrl` | objects of a level: scenery, crates, machines such as doors, switches |
+| `.mulg` | match rules: team colors, events and their messages and sounds, where players appear |
+| `.matg` | rules for everything: running speed, grenades, falling, materials, armor against damage |
+| `.unic` | the texts that the game shows, in each language |
 
 `pack` starts from the `.bin` files and writes each value of the `.json` file that differs. A tag file looks like this:
 
@@ -56,8 +96,9 @@ Each tag has a `.bin` file. These kinds of tag also have a `.json` file:
 The names come from the game's source, where for example
 [weapon_definition.h](../../include/weapons/weapon_definition.h) says what each one does.
 
-Tags with equal records can share one copy in the map. `changes` and `pack` name the other tags that a change reaches.
-Records that belong to another tag can be read but not changed.
+You can add and remove records of a list, such as weapon spots. Copy one and change it. New records and records that
+another tag uses too get a new place at the end of the map's tags, so a change reaches only the tag you edit.
+A text can have up to 255 characters.
 
 ## Pictures
 
@@ -75,8 +116,7 @@ and the game's compressed formats lose a little. The size in pixels must stay th
 ## What it cannot do yet
 
 - Change a cube of reflections, baked light or a picture with layers, or the size of a picture.
-
-- Add or remove records, such as a second magazine, or change the length of a tag.
+- Add a tag or a text.
 - Move a tag to another map.
 - Show sounds or models as files that other programs open.
 - Use a word, such as the name of a marker, that the map does not have yet.
@@ -85,7 +125,8 @@ and the game's compressed formats lose a little. The size in pixels must stay th
 ## How it knows the fields
 
 [make_layouts.py](make_layouts.py) asks Clang where the members of the game's structures are and writes
-[layouts.json](layouts.json). To add a group of tags, name its structures in `GROUPS` there.
+[layouts.json](layouts.json). To add a group of tags, name its structures in `GROUPS` there. Where the source
+has several partial structures for one record, `VIEWS` puts them together.
 The tests are in [test_map_tags.py](../../tests/test_map_tags.py). They use a made-up map.
 
 ## References
@@ -93,7 +134,7 @@ The tests are in [test_map_tags.py](../../tests/test_map_tags.py). They use a ma
 | Project | License | What this tool has from it |
 | --- | --- | --- |
 | [halo2-decompiled](https://github.com/kirklandsig/halo2-decompiled) by kirklandsig and contributors | GPL-3.0-or-later | the structures and names of the fields, the map header, the list of tags and the checksum |
-| [Assembly](https://github.com/XboxChaos/Assembly) by XboxChaos and contributors | GPL-3.0 | the place of the list of tag names in the map header (`H2X_Layouts_Core.xml`) |
+| [Assembly](https://github.com/XboxChaos/Assembly) by XboxChaos and contributors | GPL-3.0 | the place of the list of tag names in the map header (`H2X_Layouts_Core.xml`), and the names of the groups of tags (`H2V_GroupNames.xml`) |
 
 The fields were also compared with Assembly's definitions of the same tags (`Plugins/Halo2`, by XZodia, Lord Zedd,
-Iron_Forge and others). Nothing was copied from those files.
+Iron_Forge and others). Some of the record sizes in `VIEWS` are from there, checked against real maps.

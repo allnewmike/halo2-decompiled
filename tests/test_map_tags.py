@@ -19,7 +19,8 @@ import make_pictures  # noqa: E402
 import map_file  # noqa: E402
 import map_tags  # noqa: E402
 import pictures  # noqa: E402
-import png_files  # noqa: E402
+import png_files
+import project  # noqa: E402
 
 BASE = map_file.TAG_MEMORY
 WEAPON, MAGAZINE = 0x314, 0x5c  # a weapon's record and a magazine's, in bytes
@@ -125,7 +126,7 @@ def test_links_and_switches_can_change(folder, tmp_path):
     (lambda f: f['magazines'][0].update(rounds_loaded_maximum=40000), 'does not fit'),
     (lambda f: f['magazines'][0].update(rounds_loaded_maximum='many'), 'whole number'),
     (lambda f: f['magazines'][0].update(rounds=1), 'no such field'),
-    (lambda f: f['magazines'].append(f['magazines'][0]), 'add or remove'),
+    (lambda f: f.update(magazines=3), 'list of records'),
     (lambda f: f.update(impact_sound='snd!:sounds\\none'), 'no tag'),
     (lambda f: f['flags_at_12c'].pop('can_dual_wield'), 'missing'),
 ])
@@ -158,12 +159,166 @@ def test_tags_can_share_records(tmp_path):
     content = json.loads(path.read_text())
     assert content['fields']['magazines'][0]['rounds_loaded_maximum'] == 36
     edit(tmp_path / 'two', lambda f: f['magazines'][0].update(rounds_loaded_maximum=72))
-    changes = map_tags.rebuild(tmp_path / 'two')[1]
-    assert [c[0] for c in changes] == ['weap:objects\\gun', 'weap:sounds\\bang']
-    content['fields']['magazines'][0]['rounds_loaded_maximum'] = 72
+    map_tags.pack(tmp_path / 'two', tmp_path / 'new.map')
+    map_tags.unpack(tmp_path / 'new.map', tmp_path / 'new')
+    assert [json.loads((tmp_path / 'new' / 'tags' / name).read_text())['fields']['magazines'][0][
+        'rounds_loaded_maximum'] for name in ('objects/gun.weap.json', 'sounds/bang.weap.json')] == [72, 36]
+
+
+def test_records_can_be_added_and_removed(folder, tmp_path):
+    edit(folder, lambda f: f['magazines'].append({**f['magazines'][0], 'rounds_loaded_maximum': 99}))
+    changes, _ = map_tags.pack(folder, tmp_path / 'new.map')
+    assert changes == [('weap:objects\\gun', 'magazines', '1 records', '2 records')]
+    new, old = (tmp_path / 'new.map').read_bytes(), made_map()
+    # The new records stand at the end of tag memory, and the header asks the game for that much more.
+    assert len(new) == len(old) + 0x1000 == struct.unpack_from('<I', new, 8)[0]
+    assert struct.unpack_from('<2I', new, 0x18) == (SECOND + 0x1000, MEMORY + 0x1000)
+    assert struct.unpack_from('<iI', new, PLACE + GUN_AT + 0x2c0) == (2, BASE + MEMORY)
+    map_tags.unpack(tmp_path / 'new.map', tmp_path / 'new')
+    fields = json.loads((tmp_path / 'new' / (GUN + '.json')).read_text())['fields']
+    assert [m['rounds_loaded_maximum'] for m in fields['magazines']] == [36, 99]
+    edit(tmp_path / 'new', lambda f: f['magazines'].pop(0))
+    map_tags.pack(tmp_path / 'new', tmp_path / 'last.map')
+    map_tags.unpack(tmp_path / 'last.map', tmp_path / 'last')
+    fields = json.loads((tmp_path / 'last' / (GUN + '.json')).read_text())['fields']
+    assert [m['rounds_loaded_maximum'] for m in fields['magazines']] == [99]
+
+
+def map_with_texts():
+    """The made-up map with the globals tag instead of the sound and a list of texts instead of the level. The list has
+    the word gun_pickup in English and German."""
+    data, at = bytearray(made_map()), PLACE + FIRST
+    data += bytes(0x1000)  # more of the second block, which then starts at the same place
+    second = SECOND + 0x1000
+    struct.pack_into('<2I', data, 0x18, second, MEMORY)
+    start = BASE + MEMORY - second
+    struct.pack_into('<4sIII', data, PLACE + 0x50, b'gtam', 0xe1750001, start, 0x400)
+    struct.pack_into('<4sIII', data, PLACE + 0x60, b'cinu', 0xe1760002, start + 0x400, 0x34)
+    data[at:at + 0x80] = bytes(0x80)
+    text = 'Take it\0'.encode() + 'Größe\0'.encode()
+    struct.pack_into('<2I', data, 0xc00, 10 << 24 | 2, 0)
+    struct.pack_into('<2I', data, 0xc40, 10 << 24 | 2, 8)
+    data[0xc80:0xc80 + len(text)] = text
+    struct.pack_into('<4I', data, at + 0x188 + 8, 1, len(text), 0xc00, 0xc80)
+    struct.pack_into('<4I', data, at + 0x188 + 2 * 0x1c + 8, 1, len(text), 0xc40, 0xc80)
+    struct.pack_into('<2h', data, at + 0x410, 0, 1)
+    struct.pack_into('<2h', data, at + 0x418, 0, 1)
+    struct.pack_into('<I', data, 8, len(data))
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    return bytes(data)
+
+
+def test_texts_can_change(tmp_path):
+    (tmp_path / 'made.map').write_bytes(map_with_texts())
+    map_tags.unpack(tmp_path / 'made.map', tmp_path / 'made')
+    assert map_tags.rebuild(tmp_path / 'made')[1:] == ([], True)
+    path = tmp_path / 'made/tags/level.unic.json'
+    content = json.loads(path.read_text(encoding='utf-8'))
+    assert content['texts'] == {'gun_pickup': {'english': 'Take it', 'german': 'Größe'}}
+    content['texts']['gun_pickup']['english'] = 'A much longer text than the one before, 好'
     path.write_text(json.dumps(content))
-    with pytest.raises(map_tags.MapError, match='another tag'):
-        map_tags.rebuild(tmp_path / 'two')
+    changes, _ = map_tags.pack(tmp_path / 'made', tmp_path / 'new.map')
+    assert changes == [('unic:level', 'gun_pickup.english', 'Take it', content['texts']['gun_pickup']['english'])]
+    map_tags.unpack(tmp_path / 'new.map', tmp_path / 'new')
+    assert json.loads((tmp_path / 'new/tags/level.unic.json').read_text(encoding='utf-8')) == content
+    for texts, words in (({'english': 'x' * 256}, 'at most 255'), ({'french': 'x'}, 'no such text')):
+        content['texts']['gun_pickup'] = texts
+        path.write_text(json.dumps(content))
+        with pytest.raises(map_tags.MapError, match=words):
+            map_tags.rebuild(tmp_path / 'made')
+
+
+@pytest.fixture
+def work(tmp_path):
+    """A project of two maps with the same weapon. In the second one it has another speed and lacks its sound."""
+    (tmp_path / 'maps').mkdir()
+    (tmp_path / 'maps/one.map').write_bytes(made_map())
+    data = bytearray(made_map())
+    struct.pack_into('<I', data, PLACE + GUN_AT + 0x100, 0xffffffff)
+    struct.pack_into('<h', data, PLACE + GUN_AT + WEAPON + ROUNDS, 12)
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    (tmp_path / 'maps/two.map').write_bytes(data)
+    project.setup(tmp_path / 'maps', tmp_path / 'work')
+    project.new(tmp_path / 'work', 'mine')
+    return tmp_path / 'work'
+
+
+WEAPON_FILE = 'tags/objects/gun.weapon.json'
+
+
+def edit_mod(work, change):
+    path = work / 'mods/mine' / WEAPON_FILE
+    content = json.loads(path.read_text())
+    change(content['fields'])
+    path.write_text(json.dumps(content))
+
+
+def gun_in(path):
+    found = project.Map(path)
+    return found.values(next(t for t in found.found.tags if t.group == 'weap'))
+
+
+def test_setup_writes_a_shared_tag_once(work):
+    entry = json.loads((work / 'project.json').read_text())['tags']
+    assert entry == {WEAPON_FILE: {'tag': 'weap:objects\\gun', 'maps': ['one', 'two'],
+                                   'different': {'two': ['magazines[0].rounds_loaded_maximum']}}}
+    assert not (work / WEAPON_FILE).stat().st_mode & 0o222
+    assert (work / 'mods/mine' / WEAPON_FILE).stat().st_mode & 0o200
+
+
+def test_a_mod_changes_every_map_with_the_tag(work):
+    assert project.build(work, 'mine') == []
+    edit_mod(work, lambda f: f.update(pickup_prompt=None, impact_sound=None))
+    one, two = project.build(work, 'mine')
+    assert [gun_in(p)['pickup_prompt'] for p in (one, two)] == [None, None]
+    # What the mod does not change stays as each map has it.
+    assert [gun_in(p)['magazines'][0]['rounds_loaded_maximum'] for p in (one, two)] == [36, 12]
+    assert project.build(work, 'mine', ['two']) == [two]
+
+
+def test_what_a_map_lacks_is_said(work):
+    lines = []
+    data = bytearray((work.parent / 'maps/two.map').read_bytes())
+    struct.pack_into('<4s', data, PLACE + 0x50, b'mtib')  # the second map no longer has the sound
+    data[PLACE + FIRST:PLACE + FIRST + 0x80] = bytes(0x80)
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    (work.parent / 'maps/two.map').write_bytes(data)
+    with pytest.raises(map_file.MapError, match='Run setup again'):
+        edit_mod(work, lambda f: f.update(pickup_prompt=None))
+        project.build(work, 'mine')
+    project.setup(work.parent / 'maps', work)
+    edit_mod(work, lambda f: f.update(detonation_damage='snd!:sounds\\bang'))
+    project.build(work, 'mine', say=lines.append)
+    assert any('this map has no snd!:sounds\\bang' in line for line in lines)
+
+
+def test_reset_gives_the_default_again(work):
+    edit_mod(work, lambda f: f['magazines'][0].update(rounds_loaded_maximum=72))
+    lines = []
+    project.changes(work, 'mine', lines.append)
+    assert lines == [f'{WEAPON_FILE}  (in one, two)', '    magazines[0].rounds_loaded_maximum: 36 -> 72']
+    project.reset(work, 'mine', ['gun.weapon'])
+    assert (work / 'mods/mine' / WEAPON_FILE).read_bytes() == (work / WEAPON_FILE).read_bytes()
+    with pytest.raises(map_file.MapError, match='no tag or changed picture'):
+        project.reset(work, 'mine', ['pistol.weapon'])
+
+
+def test_setup_again_keeps_the_mods(work):
+    edit_mod(work, lambda f: f['magazines'][0].update(rounds_loaded_maximum=72))
+    data = bytearray(made_map())
+    struct.pack_into('<I', data, PLACE + GUN_AT + 0xcc, 0xffffffff)
+    struct.pack_into('<I', data, 0x2d0, map_file.checksum(bytes(data[0x800:])))
+    (work.parent / 'maps/one.map').write_bytes(data)
+    (work.parent / 'maps/two.map').unlink()
+    project.setup(work.parent / 'maps', work)
+    fields = json.loads((work / 'mods/mine' / WEAPON_FILE).read_text())['fields']
+    assert (fields['pickup_prompt'], fields['magazines'][0]['rounds_loaded_maximum']) == (None, 72)
+
+
+@pytest.mark.parametrize('name', ['', '..', 'a/b', 'a\\b', 'c:x', 'mine'])
+def test_a_mod_needs_a_plain_new_name(work, name):
+    with pytest.raises(map_file.MapError):
+        project.new(work, name)
 
 
 def test_names_cannot_leave_the_folder(tmp_path):

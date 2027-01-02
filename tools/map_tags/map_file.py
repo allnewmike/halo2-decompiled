@@ -85,11 +85,6 @@ class MapFile:
         place = self.place_of(address, size)
         return None if place is None else self.data[place:place + size]
 
-    def tags_with(self, address):
-        """Return the tags whose bytes contain ADDRESS as a 32-bit number, such as those that share a list."""
-        word = struct.pack('<I', address)
-        return [t for t in self.tags if t.place is not None and word in self.data[t.place:t.place + t.size]]
-
     def _names(self, count):
         """Return the names of the tags in order. The header has the number, place and length of their list."""
         number, names_at, length, places_at = struct.unpack_from('<4I', self.data, 0x2c0)
@@ -133,3 +128,43 @@ class MapFile:
             place = self.place_of(address, size) if address and size else None
             tags.append(Tag(slot, group[::-1].decode('latin-1'), datum, names[slot], address, size, place))
         return tags
+
+
+class NewRoom:
+    """Room for new records at the end of a map's tag memory. The game reserves as much as the header says."""
+
+    def __init__(self, found):
+        self.found, self.start, self.data, self.users = found, TAG_MEMORY + found.memory, bytearray(), None
+        self.tag = None  # the slot of the tag that changes now
+
+    def is_shared(self, address):
+        """Return whether a tag other than the current one has ADDRESS in its bytes, such as that of a shared list."""
+        if self.users is None:
+            self.users = {}
+            for tag in self.found.tags:
+                if tag.place is not None:
+                    content = self.found.data[tag.place:tag.place + tag.size // 4 * 4]
+                    for number in set(struct.unpack(f'<{len(content) // 4}I', content)):
+                        if self.found.place_of(number, 1):
+                            self.users.setdefault(number, set()).add(tag.slot)
+        return bool(self.users.get(address, set()) - {self.tag})
+
+    def add(self, size):
+        address = self.start + len(self.data)
+        self.data += bytes(size + -size % 16)
+        return address
+
+    def put(self, address, content):
+        at = address - self.start
+        self.data[at:at + len(content)] = content
+
+    def put_into(self, data):
+        """Make the second block of tags longer. It is the last part of a map, so nothing else moves."""
+        if not self.data:
+            return
+        found = self.found
+        if found.place + found.first + found.second != len(data):
+            raise MapError('the tags are not at the end of this map, so it has no room for new records')
+        self.data += bytes(-len(self.data) % 0x1000)
+        data += self.data
+        struct.pack_into('<2I', data, 0x18, found.second + len(self.data), found.memory + len(self.data))
