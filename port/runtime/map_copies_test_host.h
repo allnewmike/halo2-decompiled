@@ -131,6 +131,7 @@ char port_path_drive(const char *path) { return *path; }
 int port_root_folder(char *path, size_t size) { return -1; }
 int port_host_program_folder(char *path, size_t size) { return -1; }
 int port_disc_in_image(const char *path) { return 0; }
+#include "test_without_mod.h"
 void port_pack_look(struct port_packs *found, const char *folder, const struct port_names *files, enum port_pack_fault why) { abort(); }
 void port_pack_file_fault(const char *path, int e) {}
 void port_drive_fault(char drive, int e, enum port_drive_use use) {}

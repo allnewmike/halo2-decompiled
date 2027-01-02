@@ -103,6 +103,7 @@ It only checks whether sounds are ready. The later frames skip bitmaps in this s
 | [map_transfer_status.cpp](map_transfer_status.cpp) [.h](../../include/maps/map_transfer_status.h) | Reports pending copies and estimates progress from copy state and byte counts |
 | [map_copy_pace.h](../../include/maps/map_copy_pace.h) | Takes more than one step of a map copy in a frame (PC version only) |
 | [map_copy_signal.h](../../include/maps/map_copy_signal.h) | Lets the loading screen sleep until a step of the copy is done (PC version only) |
+| [changed_maps.h](../../include/maps/changed_maps.h) | Copies a map again when a mod has changed it meanwhile (PC version only) |
 
 ### Opening and reading the disk cache
 

@@ -92,6 +92,21 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
   `src/maps/map_cache_startup.cpp` deletes all six copies. `global_preferences_write_if_changed` queues a write when
   the preferences have changed and the previous write has finished.
 
+## A mod over the maps
+
+`HALO2_PORT_DELTA` names a `.delta` file, which [the tag tool](../../../tools/map_tags/README.md) makes from a mod.
+
+- **What the game reads.** `port_open_modded` in `files.c` asks `deltas.c` about each map it opens on `d:`. For one that
+  the mod changes, reads give the original's bytes with the mod's over them, and the length is the changed map's.
+  The player's file is never written.
+- **Checks.** The whole file is checked when it is read, and a map's length and checksum when it is opened. What does not
+  fit leaves the maps as they are, with a line in the log.
+- **Old copies.** `port_copies_compare` uses the changed map's header, so a start with another mod or none
+  copies the map again. The tool puts a mark of its contents into the header, since the map's own checksum is the same
+  for some different contents.
+- **While the game runs.** A `.delta` file that was written again is read at the next map. Before a map is loaded the
+  game asks `port_map_copy_is_old`, and copies the map again if it changed. Files that are open keep the old one.
+
 ## When a drive fails
 
 The game can mistake a full disk for a bad disc. `drives.c` gives the cause on lines beginning `port runtime: drives:`,

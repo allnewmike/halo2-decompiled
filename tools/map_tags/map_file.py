@@ -6,12 +6,15 @@ Start at MapFile. include/maps/map_tags_and_load_progress.h in the game's source
 Everything in a map file is checked before use, as a file can be cut short or changed.
 """
 import struct
+import zlib
 
 HEADER_BYTES = 0x800
 VERSION = 8
 BUILD = '02.09.27.09809'  # the only build whose maps the game loads (src/saves/version_compatibility.cpp)
 TAG_MEMORY = 0x80061000  # k_cache_tag_memory_base_address
+LENGTH_AT = 8  # the length of the file, in its header
 CHECKSUM_AT = 0x2d0
+MARK_AT = 0x2d4  # unused in the original maps
 TAGS_HEADER = struct.Struct('<IiIiiIi4s')
 TAG_ENTRY = struct.Struct('<4sIII')
 NONE = 0xffffffff
@@ -44,6 +47,18 @@ def checksum(data):
         words //= 2
         value = (value >> (32 * words)) ^ (value & ((1 << (32 * words)) - 1))
     return value
+
+
+def seal(data, original):
+    """Put the length, the checksum and a mark into the header of a map that was changed from ORIGINAL. The game's
+    checksum stays the same if, say, two equal values change alike. By the mark the port tells such maps apart and sees
+    that its copy of a map is old (port_copies_compare, port/runtime/map_copies.c). The game itself never looks at it."""
+    if len(data) != len(original):
+        struct.pack_into('<I', data, LENGTH_AT, len(data))
+    content = bytes(data[HEADER_BYTES:])
+    struct.pack_into('<I', data, CHECKSUM_AT, checksum(content))
+    if data != original:
+        struct.pack_into('<I', data, MARK_AT, zlib.crc32(content) or 1)
 
 
 class MapFile:
@@ -136,6 +151,7 @@ class NewRoom:
     def __init__(self, found):
         self.found, self.start, self.data, self.users = found, TAG_MEMORY + found.memory, bytearray(), None
         self.tag = None  # the slot of the tag that changes now
+        self.copies = []  # (place in the new map, place in the original, length) of records copied from the original
 
     def is_shared(self, address):
         """Return whether a tag other than the current one has ADDRESS in its bytes, such as that of a shared list."""
@@ -153,6 +169,12 @@ class NewRoom:
         address = self.start + len(self.data)
         self.data += bytes(size + -size % 16)
         return address
+
+    def copied(self, address, original, size):
+        """Note that SIZE bytes at ADDRESS come from the address ORIGINAL, so that a .delta need not hold them."""
+        place = self.found.place_of(original, size)
+        if place is not None:
+            self.copies.append((len(self.found.data) + address - self.start, place, size))
 
     def put(self, address, content):
         at = address - self.start

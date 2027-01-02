@@ -15,6 +15,7 @@
 #include "map_tags_and_load_progress.h"
 #include "map_physics_shapes.h"
 #include "title_update.h"
+#include "changed_maps.h"
 
 bool g_main_map_load_in_progress;
 dword g_main_map_load_start_time;
@@ -32,6 +33,7 @@ bool main_load_from_options(s_game_options const *options)
 {
 	volatile bool loaded = false;
 	char const *map_name = options->map_path;
+	PORT_ONLY(changed_map_forget_copy(map_name);)
 	switch (map_location_get(map_name))
 	{
 	case _map_location_none:

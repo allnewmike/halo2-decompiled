@@ -233,6 +233,7 @@ void port_file_close(void *object)
 		pthread_mutex_destroy(&file->gathered_lock);
 	if (file->disc.in_image)
 		pthread_mutex_destroy(&file->disc_lock);
+	port_delta_done(file->delta);
 	free(file->made);
 	free(file->gathered);
 	free(file->kept);
@@ -417,10 +418,36 @@ static int port_open_newest(const struct port_file *file, const char *host_path,
 	return port_open_host(file, host_path, open_flags);
 }
 
+/* Opens a map of drive d: that a mod changes, in a folder or in the image. Returns 1, or 0 for any other file. */
+static int port_open_modded(struct port_file *file, const char *path, const char *host_path, int open_flags)
+{
+	if (!port_delta_is_set() || (open_flags & (O_WRONLY | O_RDWR | O_TRUNC | O_EXCL)) ||
+		port_disc_open(host_path, &file->disc) != 0)
+		return 0;
+	file->delta = port_delta_of(path, &file->disc);
+	if (!file->delta)
+	{
+		port_disc_close(&file->disc);
+		memset(&file->disc, 0, sizeof(file->disc));
+		return 0;
+	}
+	pthread_mutex_init(&file->disc_lock, NULL);
+	file->disc.in_image = 1;
+	file->descriptor = file->disc.descriptor;
+	port_file_lasts(file, open_flags);
+	return 1;
+}
+
+/* the length of a file that is read by place: in the disc's image, or a map that a mod changes */
+static off_t port_disc_length(const struct port_file *file)
+{
+	return file->delta ? port_delta_length(file->delta) : file->disc.size;
+}
+
 /* Opens the host file and records its descriptor in the game's file object.
    Recovery may redirect a read to a completed side file. A write-only open
    tries a side file when replacing a save. Returns 0, or -1 with errno set. */
-static int port_open_descriptor(struct port_file *file, const char *host_path, int open_flags)
+static int port_open_descriptor(struct port_file *file, const char *path, const char *host_path, int open_flags)
 {
 	char newest[PORT_SAVE_PATH_SIZE];
 	struct stat status;
@@ -428,6 +455,8 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	/* Shutdown can wait for writes to z: and n:, but not for the game to close
 	   its lists there (the players it met, what it downloaded). */
 	const int write_only = (open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY;
+	if (file->drive == 'd' && port_open_modded(file, path, host_path, open_flags))
+		return 0;
 	if (port_disc_in_image(host_path))
 		return port_open_in_image(file, host_path, open_flags);
 	if (write_only && file->drive != 'z' && file->drive != 'n')
@@ -557,7 +586,7 @@ static HANDLE port_open_file(const char *path, DWORD access, DWORD creation_disp
 	/* For OPEN_ALWAYS, check for an existing name before a save can open a side file. */
 	error = creation_disposition == OPEN_ALWAYS && (port_disc_in_image(host_path) || stat(host_path, &status) == 0) ?
 		183 /* already exists */ : ERROR_SUCCESS;
-	if (port_open_descriptor(file, host_path, open_flags) != 0)
+	if (port_open_descriptor(file, path, host_path, open_flags) != 0)
 	{
 		/* (a save's file that is not found may be on a lost disk of which the system remembers the folders) */
 		if (waited && (file->drive == 'u' ? port_name_again('u', errno, &tries) :
@@ -608,7 +637,8 @@ static ssize_t port_read_on(struct port_file *file, void *buffer, size_t size)
 	if (!file->disc.in_image)
 		return read(file->descriptor, buffer, size);
 	pthread_mutex_lock(&file->disc_lock);
-	got = port_disc_read(&file->disc, file->disc_position, buffer, size);
+	got = file->delta ? port_delta_read(file->delta, &file->disc, file->disc_position, buffer, size) :
+		port_disc_read(&file->disc, file->disc_position, buffer, size);
 	if (got > 0)
 		file->disc_position += got;
 	pthread_mutex_unlock(&file->disc_lock);
@@ -623,7 +653,7 @@ static off_t port_move(struct port_file *file, off_t offset, int whence)
 	if (!file->disc.in_image)
 		return lseek(file->descriptor, offset, whence);
 	pthread_mutex_lock(&file->disc_lock);
-	position = offset + (whence == SEEK_CUR ? file->disc_position : whence == SEEK_END ? file->disc.size : 0);
+	position = offset + (whence == SEEK_CUR ? file->disc_position : whence == SEEK_END ? port_disc_length(file) : 0);
 	if (position >= 0)
 		file->disc_position = position;
 	pthread_mutex_unlock(&file->disc_lock);
@@ -947,7 +977,7 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 	if (failed)
 		port_set_error(port_error_from_errno(errno, 1));
 	else if (file->disc.in_image)
-		status.st_size = file->disc.size;
+		status.st_size = port_disc_length(file);
 	else if (file->promised > status.st_size)
 		status.st_size = file->promised;
 	port_handle_drop(handle);

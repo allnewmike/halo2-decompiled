@@ -7,6 +7,8 @@
     python tools/map_tags/project.py changes work big_guns        list what the mod changes
     python tools/map_tags/project.py reset work big_guns battle_rifle.weapon    drop the mod's copy, so the default counts
     python tools/map_tags/project.py build work big_guns          write the maps with the changes to work/builds/big_guns
+    python tools/map_tags/project.py delta work big_guns          write work/big_guns.delta, the mod to share
+    python tools/map_tags/project.py play work big_guns --game halo2-port.exe   play the mod folder as it stands
 
 Each map holds its own copy of the tags it uses, such as the battle rifle's. The folder has such a tag once, and build
 puts a change into every map that has the tag. README.md beside this file describes the folder.
@@ -16,15 +18,19 @@ Start at setup and build. combine makes one tag of the maps' copies, and carry t
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import stat
 import struct
+import subprocess
 import sys
+import time
 
+from delta import DeltaError, write_delta
 from make_pictures import replace_picture
-from map_file import CHECKSUM_AT, HEADER_BYTES, MapError, MapFile, NewRoom, checksum
-from map_tags import LENGTH_AT, as_json, picture_path, safe_path, write
+from map_file import HEADER_BYTES, MapError, MapFile, NewRoom, checksum, seal
+from map_tags import as_json, picture_path, safe_path, write
 from pictures import PictureError, pictures_of
 from png_files import PngError, as_png, read_png
 from tag_fields import FieldError, TagBytes, matches, read_tag, same, write_tag
@@ -372,15 +378,15 @@ def carry(old, new, copy, where, left):
     return new
 
 
-def build(project, name, only=(), say=print):
-    """Write the maps that a mod changes. Return their paths."""
+def changed_maps(project, name, only=(), say=print):
+    """Yield (Map, bytes of the changed map, copies, number of changes) for each map that a mod changes. copies is as
+    write_delta takes them."""
     index, folder = load(project), mod_folder(project, name)
     tags, pictures = changed_tags(project, index, folder), changed_pictures(project, folder)
-    for one in only:
-        if one.lower().removesuffix('.map') not in index['maps']:
-            raise MapError(f'there is no map {one}. The maps are {", ".join(index["maps"])}')
     only = {one.lower().removesuffix('.map') for one in only}
-    made, by_tag = [], {old['tag']: (path, old, own) for path, (old, own) in tags.items()}
+    for one in sorted(only - index['maps'].keys()):
+        raise MapError(f'there is no map {one}. The maps are {", ".join(index["maps"])}')
+    by_tag = {old['tag']: (path, old, own) for path, (old, own) in tags.items()}
     drawn = {}
     for picture, path in pictures.items():
         try:
@@ -388,7 +394,7 @@ def build(project, name, only=(), say=print):
         except PngError as error:
             raise MapError(f'{path}: {error}') from None
     for map_name, sha256 in index['maps'].items():
-        if only and map_name not in only:
+        if only and map_name not in only or not (by_tag or drawn):
             continue
         path = next((p for p in pathlib.Path(index['maps_folder']).glob('*.map') if p.stem.lower() == map_name), None)
         if not path:
@@ -398,21 +404,85 @@ def build(project, name, only=(), say=print):
             raise MapError(f'{path} has changed since setup. Run setup again, with the original maps')
         if one.type in (SHARED, CAMPAIGN_SHARED):
             continue  # the game takes only pixels, sounds and models from these files, never their tags
-        data, count, left = patch(one, by_tag, drawn)
-        if count:
-            target = project / 'builds' / name / path.name
-            write(target, data)
-            made.append(target)
-            say(f'{target}: {count} changed tags and pictures')
+        data, copies, count, left = patch(one, by_tag, drawn)
         for where, why in left:
             say(f'  left as it was in {map_name}: {where}: {why}')
+        if count:
+            yield one, data, copies, count
+
+
+def build(project, name, only=(), say=print):
+    """Write the maps that a mod changes. Return their paths."""
+    made = []
+    for one, data, _, count in changed_maps(project, name, only, say):
+        made.append(project / 'builds' / name / one.path.name)
+        write(made[-1], data)
+        say(f'{made[-1]}: {count} changed tags and pictures')
     if not made:
         say('No map has changed.')
     return made
 
 
+def make_delta(project, name, target, only=(), say=print):
+    """Write the .delta file of a mod. It holds only what the mod changes, and where records are copied from."""
+    maps = [(one.name, one.found.data, data, copies) for one, data, copies, _ in changed_maps(project, name, only, say)]
+    content = write_delta({'name': name}, maps)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_name(target.name + '.new')
+    fresh.write_bytes(content)
+    for tries_left in range(20, -1, -1):
+        try:
+            os.replace(fresh, target)  # the game sees the old file or the new one, never half of it
+            break
+        except PermissionError:  # on Windows, while the game reads the old one
+            if not tries_left:
+                raise
+            time.sleep(0.05)
+    say(f'{target}: {len(content):,} bytes, for {", ".join(m[0] for m in maps) or "no map, as nothing has changed"}')
+    return target
+
+
+def state_of(folder):
+    """Return what tells whether a file of the mod has changed."""
+    state = {}
+    for path in folder.rglob('*'):
+        try:
+            if path.is_file():
+                state[path] = path.stat().st_mtime_ns, path.stat().st_size
+        except OSError:
+            continue  # an editor has just replaced it
+    return state
+
+
+def play(project, name, game=(), only=(), say=print):
+    """Keep a .delta file of the mod folder up to date while the game runs. The game reads it again with each map."""
+    folder = mod_folder(project, name)
+    target = (project / 'builds' / name / 'test.delta').resolve()
+    seen, running = state_of(folder), None
+    make_delta(project, name, target, only, say)
+    if game:
+        running = subprocess.Popen([str(part) for part in game], env={**os.environ, 'HALO2_PORT_DELTA': str(target)})
+    else:
+        say(f'Start the game with the setting HALO2_PORT_DELTA = {target}')
+    say('Save a tag or a picture, then start the map again to see it. Ctrl+C ends this.')
+    try:
+        while running is None or running.poll() is None:
+            time.sleep(0.5)
+            now = state_of(folder)
+            if now != seen:
+                seen = now
+                try:
+                    make_delta(project, name, target, only, say)
+                except (MapError, FieldError, PictureError, TextError, OSError) as error:
+                    say(f'Not taken over yet: {error}')
+    except KeyboardInterrupt:
+        pass
+    return running.returncode if running and running.poll() is not None else 0
+
+
 def patch(one, tags, pictures):
-    """Return (the bytes of the changed map, number of changed tags and pictures, [(what stays, why)])."""
+    """Return (the bytes of the changed map, [(new place, original place, length)] of copied records, number of changed
+    tags and pictures, [(what stays, why)])."""
     found, data, left, count = one.found, bytearray(one.found.data), [], 0
     room = NewRoom(found)
     for tag in found.tags:
@@ -435,7 +505,7 @@ def patch(one, tags, pictures):
         count += bool(changed)
         left += [(f'{path} {field}', why) for field, why in skipped]
     room.put_into(data)
-    put_texts(data, one.tables)
+    copies = room.copies + put_texts(data, one.tables)
     taken = set()
     for tag in found.tags:
         if tag.group != 'bitm' or tag.place is None:
@@ -449,10 +519,8 @@ def patch(one, tags, pictures):
                 except PictureError as error:
                     raise MapError(f'data/{picture}, in {one.name}: {error}') from None
                 count += 1
-    if len(data) != len(found.data):
-        struct.pack_into('<I', data, LENGTH_AT, len(data))
-    struct.pack_into('<I', data, CHECKSUM_AT, checksum(bytes(data[HEADER_BYTES:])))
-    return bytes(data), count, left
+    seal(data, found.data)
+    return bytes(data), copies, count, left
 
 
 def number_of(picture, name):
@@ -471,7 +539,8 @@ def main():
     one.add_argument('project', type=pathlib.Path)
     for name, text in (('new', 'start a mod'), ('list', 'list the tags and pictures, and which the mod has'),
                        ('edit', 'copy a default into the mod'), ('changes', 'list what a mod changes'),
-                       ('reset', 'drop copies from the mod, so that the defaults count'), ('build', 'write the maps of a mod')):
+                       ('reset', 'drop copies from the mod, so that the defaults count'), ('build', 'write the maps of a mod'),
+                       ('delta', 'write the .delta file of a mod'), ('play', 'play the mod folder as it stands')):
         one = commands.add_parser(name, help=text)
         one.add_argument('project', type=pathlib.Path)
         one.add_argument('mod')
@@ -479,8 +548,10 @@ def main():
             one.add_argument('text', nargs='?', default='', help='only paths with this text')
         if name in ('edit', 'reset'):
             one.add_argument('tags', nargs='+', help='such as battle_rifle.weapon')
-        if name == 'build':
+        if name in ('build', 'delta', 'play'):
             one.add_argument('--maps', nargs='+', default=(), help='only these maps, such as lockout')
+        if name == 'play':
+            one.add_argument('--game', nargs=argparse.REMAINDER, default=(), help='the game and its own options')
     args = parser.parse_args()
     try:
         if args.command == 'setup':
@@ -495,9 +566,13 @@ def main():
             changes(args.project, args.mod)
         elif args.command == 'reset':
             reset(args.project, args.mod, args.tags)
-        else:
+        elif args.command == 'build':
             build(args.project, args.mod, args.maps)
-    except (MapError, FieldError, PictureError, TextError, OSError) as error:
+        elif args.command == 'delta':
+            make_delta(args.project, args.mod, args.project / f'{args.mod}.delta', args.maps)
+        else:
+            sys.exit(play(args.project, args.mod, args.game, args.maps))
+    except (MapError, FieldError, PictureError, TextError, DeltaError, OSError) as error:
         sys.exit(f'{type(error).__name__ if isinstance(error, OSError) else "Error"}: {error}')
 
 

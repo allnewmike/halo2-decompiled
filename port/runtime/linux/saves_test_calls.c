@@ -65,6 +65,9 @@ void port_file_wrote(struct port_file *file, const void *data, DWORD size) {}
 void port_work_begin(int work) {}
 void port_work_end(void) {}
 int port_disc_in_image(const char *path) { return 0; }
+int port_disc_open(const char *path, struct port_disc_file *file) { abort(); }
+void port_disc_close(struct port_disc_file *file) { abort(); }
+#include "../test_without_mod.h"
 unsigned long port_copy_length(const char *path) { return 0; }
 int port_behind_open(const char *path, int file) { return -1; }
 int port_copy_length_promised(struct port_file *file, off_t length) { return 0; }

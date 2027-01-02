@@ -3,6 +3,7 @@
 #ifndef PORT_RUNTIME_SAVE_FILES_H
 #define PORT_RUNTIME_SAVE_FILES_H
 
+#include "deltas.h"
 #include "disc_files.h"
 
 #define PORT_PATH_SIZE 1024
@@ -49,6 +50,8 @@ struct port_file
 	struct port_disc_file disc; /* in_image: a file in the disc's image, by the same descriptor, which is only read, */
 	long long disc_position;    /* and the game's place in it, */
 	pthread_mutex_t disc_lock;  /* under this lock */
+	const struct port_delta_map *delta; /* what a mod changes in this map of drive d:, or NULL (deltas.h). Such a file
+	                                       is in_image even from a folder, since it too is read by place */
 	unsigned char *made;        /* a map pack's record that the port has made (map_packs.c). A read gives its bytes
 	                               in the place of the file's. NULL for any other file */
 	size_t made_size, made_read; /* how many bytes that record has, and how many of them the game has read */

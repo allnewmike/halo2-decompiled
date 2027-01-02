@@ -42,6 +42,27 @@ with that tag. It writes only the maps that change, and never touches the origin
 
 Keep a copy of the original maps before you put changed ones in the game's `maps` folder.
 
+## Play a mod without building maps
+
+    python tools/map_tags/project.py play work big_guns --game halo2-port.exe
+
+`play` starts the game with the mod folder as it stands. Each time you save a tag or a picture, it takes the change over.
+To see it, start the map again. Your maps stay as they are, and no map is built.
+
+`--game` takes the game's own options after the program. Without it, `play` names the file to set as `HALO2_PORT_DELTA`
+in the game's settings. `--maps lockout` before it leaves out other maps, which is quicker.
+
+## Share a mod
+
+    python tools/map_tags/project.py delta work big_guns
+
+This writes `work/big_guns.delta`. It has only the mod's own values, texts and pictures, and nothing else of the maps.
+Players name it in the game's setting `HALO2_PORT_DELTA` and use their own maps.
+
+- It works for the maps that you ran `setup` with. Other maps stay as they are for the player.
+- The player's maps must be the same version as yours. If not, the game says so in its log and leaves them alone.
+- The game takes one `.delta` file at a time.
+
 ## Take one map apart
 
     python tools/map_tags/map_tags.py unpack lockout.map lockout

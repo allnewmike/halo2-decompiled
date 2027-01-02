@@ -25,6 +25,10 @@ unsigned long port_copy_length(const char *path);
    check the remaining copies against their source maps. */
 void port_copies_start(void);
 
+/* Returns 1 if the game's copy with this header (s_cache_header, whole) is not the map that it would copy now, because a
+   mod has changed it, or 0. Always 0 without a mod. The game asks before it loads a map (include/maps/changed_maps.h). */
+int PORT_HOST_CALL port_map_copy_is_old(const void *header);
+
 /* ---- its length ---- */
 
 /* Restore the length the game sees when it reopens a short copy.

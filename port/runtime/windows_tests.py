@@ -25,6 +25,7 @@ import re
 import shutil
 import time
 
+import delta_checks
 import disc_checks
 import map_pack_checks
 import map_pack_form_checks
@@ -49,6 +50,7 @@ FAMILIES = [
     ("map packs with a list of another form", "map_pack_forms_test.cpp"),
     ("files", "files_test.cpp"),
     ("drive d: as the image of a disc", "disc_files_test.cpp"),
+    ("a mod over the maps", "deltas_test.cpp"),
     ("the copies of the maps", "map_copies_test.cpp"),
     ("a disk that goes away and comes back", "lost_files_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
@@ -586,6 +588,7 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
+        delta_checks.make_delta_folder(root, self.stem)
         disc_checks.make_disc_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None

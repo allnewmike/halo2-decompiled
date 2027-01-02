@@ -15,6 +15,7 @@ import pytest
 TOOL = Path(__file__).resolve().parents[1] / 'tools' / 'map_tags'
 sys.path.insert(0, str(TOOL))
 
+import delta  # noqa: E402
 import make_pictures  # noqa: E402
 import map_file  # noqa: E402
 import map_tags  # noqa: E402
@@ -104,7 +105,7 @@ def test_one_changed_value_changes_its_bytes_and_the_checksum(folder, tmp_path):
     assert not original
     old, new = made_map(), (tmp_path / 'new.map').read_bytes()
     at = PLACE + GUN_AT + WEAPON + ROUNDS
-    assert {i for i in range(len(old)) if old[i] != new[i]} <= {at, *range(0x2d0, 0x2d4)}
+    assert {i for i in range(len(old)) if old[i] != new[i]} <= {at, *range(0x2d0, 0x2d8)}
     assert new[at] == 72
     assert map_file.checksum(new[0x800:]) == struct.unpack_from('<I', new, 0x2d0)[0]
 
@@ -277,6 +278,65 @@ def test_a_mod_changes_every_map_with_the_tag(work):
     assert project.build(work, 'mine', ['two']) == [two]
 
 
+def test_a_delta_gives_the_maps_that_build_writes(work):
+    edit_mod(work, lambda f: f['magazines'].append(f['magazines'][0] | {'rounds_loaded_maximum': 72}))
+    built = project.build(work, 'mine')
+    data = project.make_delta(work, 'mine', work / 'mine.delta').read_bytes()
+    about, maps = delta.read_delta(data)
+    assert about == {'name': 'mine'} and list(maps) == ['one', 'two']
+    for path in built:
+        assert delta.apply(data, path.stem, (work.parent / 'maps' / path.name).read_bytes()) == path.read_bytes()
+    # The old magazine is copied from the player's own map, so the file need not hold it.
+    assert all(any(kind == delta.COPY for _, _, kind, _ in pieces) for _, _, _, pieces in maps.values())
+    assert delta.apply(data, 'three', b'as it was') == b'as it was'
+
+
+def test_a_delta_is_checked(work):
+    edit_mod(work, lambda f: f.update(pickup_prompt=None))
+    data = project.make_delta(work, 'mine', work / 'mine.delta').read_bytes()
+    with pytest.raises(delta.DeltaError, match='another version'):
+        delta.apply(data, 'one', (work.parent / 'maps/two.map').read_bytes())
+    with pytest.raises(delta.DeltaError, match='no .delta file'):
+        delta.read_delta(b'x' * len(data))
+    with pytest.raises(delta.DeltaError, match='damaged'):
+        delta.read_delta(data[:70])
+
+
+def test_two_equal_changes_still_mark_the_map(work):
+    data = (work.parent / 'maps/one.map').read_bytes()
+    new = bytearray(data)
+    new[0x900:0x904] = new[0x910:0x914] = bytes(a ^ 1 for a in data[0x900:0x904])
+    assert data[0x900:0x904] == data[0x910:0x914]
+    map_file.seal(new, data)
+    assert new[0x2d0:0x2d4] == data[0x2d0:0x2d4] and new[0x2d4:0x2d8] != data[0x2d4:0x2d8]
+
+
+def test_play_follows_the_mod_folder(work, monkeypatch):
+    edit_mod(work, lambda f: f.update(pickup_prompt=None))
+    path, good = work / 'mods/mine' / WEAPON_FILE, work / 'builds/mine/test.delta'
+    text, seen, lines = path.read_text(), [], []
+
+    def next_edit(_):
+        seen.append(good.read_bytes())
+        if len(seen) == 1:
+            path.write_text(text[:100])  # an editor is in the middle of it
+        elif len(seen) == 2:
+            path.write_text(text.replace('"rounds_loaded_maximum": 36', '"rounds_loaded_maximum": 72'))
+        elif len(seen) == 3:
+            raise KeyboardInterrupt
+    monkeypatch.setattr(project.time, 'sleep', next_edit)
+    assert project.play(work, 'mine', say=lines.append) == 0
+    assert seen[0] == seen[1] != seen[2]
+    assert sum(line.startswith('Not taken over yet: ') for line in lines) == 1
+
+
+def test_play_starts_the_game_with_the_mod(work):
+    show = 'import os; open("seen", "w").write(os.environ["HALO2_PORT_DELTA"])'
+    code = f'import os; os.chdir({str(work)!r}); {show}'
+    assert project.play(work, 'mine', [sys.executable, '-c', code], say=lambda line: None) == 0
+    assert (work / 'seen').read_text() == str(work.resolve() / 'builds/mine/test.delta')
+
+
 def test_what_a_map_lacks_is_said(work):
     lines = []
     data = bytearray((work.parent / 'maps/two.map').read_bytes())
@@ -359,7 +419,6 @@ def test_nothing_is_written_over(folder, tmp_path):
         map_tags.pack(folder, tmp_path / 'made.map')
 
 
-@pytest.mark.skipif(not shutil.which('clang++'), reason='needs Clang')
 def picture(data, width, height, form, flags=0, kind=0, place=0, files=lambda name: None):
     """Read one made-up picture whose pixels are DATA. Return (width, pixels), or (0, why not)."""
     element = bytearray(pictures.ELEMENT_BYTES)
@@ -494,5 +553,6 @@ def test_a_picture_that_does_not_fit_is_refused(tmp_path, name, width, words):
         map_tags.pack(tmp_path / 'made', tmp_path / 'new.map')
 
 
+@pytest.mark.skipif(not shutil.which('clang++'), reason='needs Clang')
 def test_the_layouts_match_the_source():
     subprocess.run([sys.executable, str(TOOL / 'make_layouts.py'), '--check'], check=True)

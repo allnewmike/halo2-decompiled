@@ -36,10 +36,10 @@ Whatever is added here stays off until you turn it on. Without it, the game play
 
 - **The base** is the main project's code, with one addition.
 - **[The tool](../tools/map_tags/README.md)** reads 19 kinds of tags from your maps, such as weapons, vehicles, levels,
-  match rules and texts, and most pictures. You change them in a mod folder, and it builds new maps. Sounds, models and
-  many other kinds of tags are missing.
-- **The runtime** and **scripts** are not here yet. For now the main project's port runs the game, with the maps that the
-  tool builds.
+  match rules and texts, and most pictures. You change them in a mod folder, and then play that, share it as one
+  `.delta` file or build new maps. Sounds, models and many other kinds of tags are missing.
+- **The runtime** is the main project's port, which here also takes a `.delta` file and plays your own maps with the mod.
+- **Scripts** are not here yet.
 - **[Title update 1.5](../docs/title_update_1_5/README.md)** is that addition: an early recreation of the last update
   that the Xbox game got. It changes weapon balance, teleporters, and how some things play, also over system link.
   It was compared with the update's own code, but nobody has played it on a real map yet.
@@ -48,7 +48,7 @@ Whatever is added here stays off until you turn it on. Without it, the game play
 
 1. A first proof: take tags out of an existing map, change how it plays, and run it.
 2. Map more kinds of tags, and let the tool handle them and their assets.
-3. Let the runtime load a mod.
+3. Let the runtime load more than one mod.
 4. Let a mod run scripts in a multiplayer match.
 5. Combine and replace tags and assets to make new experiences.
 

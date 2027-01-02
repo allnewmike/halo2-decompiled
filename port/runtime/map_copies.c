@@ -33,6 +33,7 @@
 #include "game_waits.h"
 #include "host_faults.h" /* port_host_fault_stack */
 #include "host_paths.h"
+#include "deltas.h"
 #include "host_settings.h"
 #include "runtime.h"
 #include "monotonic.h"
@@ -104,16 +105,45 @@ static int port_copy_has_signature(const void *header)
 
 /* Resolves a map or copy's console path into host_path and reads its
    header into header. Returns 1 only if the full header is read and
-   begins with "daeh". Otherwise returns 0. */
+   begins with "daeh". Otherwise returns 0. For a map that a mod changes
+   it is the changed map's header (deltas.h). */
 static int port_copy_header(const char *path, char *host_path, char *header)
 {
 	struct port_disc_file file;
+	const struct port_delta_map *delta;
 	int good;
 	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || port_disc_open(host_path, &file) != 0)
 		return 0;
-	good = port_disc_read(&file, 0, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
+	delta = port_delta_of(path, &file);
+	good = (delta ? port_delta_read(delta, &file, 0, header, PORT_COPY_HEADER) :
+		port_disc_read(&file, 0, header, PORT_COPY_HEADER)) == PORT_COPY_HEADER && port_copy_has_signature(header);
+	port_delta_done(delta);
 	port_disc_close(&file);
 	return good;
+}
+
+/* Returns 1 if a copy's header is that of its source map apart from the path and copy time, or if the source map
+   cannot be read. Returns 0 if the map has changed since. */
+static int port_copy_is_current(const char *copy)
+{
+	char map[PORT_COPY_HEADER], map_path[PORT_PATH_SIZE], path[PORT_COPY_PATH_SIZE];
+	memcpy(path, copy + PORT_COPY_PATH, sizeof(path));
+	path[sizeof(path) - 1] = 0;
+	if (!port_copy_header(path, map_path, map))
+		return 1;
+	/* Ignore the two fields the game fills in when it copies a map. */
+	memcpy(map + PORT_COPY_PATH, copy + PORT_COPY_PATH, PORT_COPY_PATH_SIZE);
+	memcpy(map + PORT_COPY_USED, copy + PORT_COPY_USED, PORT_COPY_USED_SIZE);
+	return memcmp(copy, map, sizeof(map)) == 0;
+}
+
+int PORT_HOST_CALL port_map_copy_is_old(const void *header)
+{
+	if (!port_delta_is_set() || !port_copy_has_signature(header) || port_copy_is_current(header))
+		return 0;
+	fprintf(stderr, "port runtime: the mod has changed %s, so the game copies it again\n",
+		(const char *)header + PORT_COPY_PATH);
+	return 1;
 }
 
 /* Tries to invalidate copies whose headers differ from their source maps' headers
@@ -123,22 +153,13 @@ static int port_copy_header(const char *path, char *host_path, char *header)
    A player can replace a map at the same path with one in another language. */
 static void port_copies_compare(void)
 {
-	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
-	char host_path[PORT_PATH_SIZE], map_path[PORT_PATH_SIZE], path[PORT_COPY_PATH_SIZE];
+	static char copy[PORT_COPY_HEADER];
+	char host_path[PORT_PATH_SIZE], path[PORT_COPY_PATH_SIZE];
 	size_t i;
 	for (i = 0; i < PORT_MAP_COPIES; i++)
 	{
 		snprintf(path, sizeof(path), "%c:\\%s", port_map_copies[i].drive, port_map_copies[i].name);
-		if (!port_copy_header(path, host_path, copy))
-			continue;
-		memcpy(path, copy + PORT_COPY_PATH, sizeof(path));
-		path[sizeof(path) - 1] = 0;
-		if (!port_copy_header(path, map_path, map))
-			continue;
-		/* Ignore the two fields the game fills in when it copies a map. */
-		memcpy(map + PORT_COPY_PATH, copy + PORT_COPY_PATH, PORT_COPY_PATH_SIZE);
-		memcpy(map + PORT_COPY_USED, copy + PORT_COPY_USED, PORT_COPY_USED_SIZE);
-		if (memcmp(copy, map, sizeof(map)) != 0)
+		if (port_copy_header(path, host_path, copy) && !port_copy_is_current(copy))
 			port_copy_empty(host_path);
 	}
 }
